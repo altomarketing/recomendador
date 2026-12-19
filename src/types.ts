@@ -1,0 +1,48 @@
+export interface Env {
+  DB: D1Database;
+  MEDIA: R2Bucket;
+  ASSETS: Fetcher;
+  APP_NAME?: string;
+  ADMIN_USER?: string;
+  ADMIN_PASS?: string;
+  SESSION_SECRET?: string;
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
+  IP_HASH_SALT?: string;
+}
+
+export interface CampaignRow {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string;
+  html_content: string;
+  cover_image_url: string;
+  share_subject: string;
+  share_message: string;
+  referral_goal: number;
+  status: 'active' | 'paused';
+  expires_at: string | null;
+  strict_ip: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ParticipantRow {
+  id: string;
+  campaign_id: string;
+  name: string;
+  email: string;
+  email_normalized: string;
+  whatsapp: string;
+  whatsapp_normalized: string;
+  short_code: string;
+  status_token: string;
+  referred_by_id: string | null;
+  ip_hash: string;
+  clicks_count: number;
+  referrals_count: number;
+  prize_delivered: number;
+  prize_delivered_at: string | null;
+  created_at: string;
+}

@@ -1,0 +1,288 @@
+import { Hono } from 'hono';
+import { getCookie, setCookie } from 'hono/cookie';
+import type { CampaignRow, Env, ParticipantRow } from '../types';
+import {
+  generateShortCode,
+  generateToken,
+  getClientIp,
+  getOrigin,
+  hashIp,
+  isCampaignOpen,
+  isValidEmail,
+  isValidWhatsapp,
+  normalizeEmail,
+  normalizeWhatsapp,
+} from '../lib/utils';
+import { verifyTurnstile } from '../lib/turnstile';
+
+export const apiPublic = new Hono<{ Bindings: Env }>();
+
+apiPublic.post('/register', async (c) => {
+  let body: {
+    campaignId?: string;
+    name?: string;
+    email?: string;
+    whatsapp?: string;
+    refCode?: string;
+    turnstileToken?: string;
+  };
+
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'Solicitud inválida.' }, 400);
+  }
+
+  const campaignId = (body.campaignId || '').trim();
+  const name = (body.name || '').trim();
+  const email = (body.email || '').trim();
+  const whatsapp = (body.whatsapp || '').trim();
+  const refCode = (body.refCode || '').trim().toLowerCase();
+
+  if (!campaignId) return c.json({ error: 'Campaña inválida.' }, 400);
+  if (name.length < 2 || name.length > 100) {
+    return c.json({ error: 'Ingresá tu nombre (entre 2 y 100 caracteres).' }, 400);
+  }
+  if (!isValidEmail(email)) {
+    return c.json({ error: 'Ingresá un correo electrónico válido.' }, 400);
+  }
+  if (!isValidWhatsapp(whatsapp)) {
+    return c.json({ error: 'Ingresá un número de WhatsApp válido (con código de área).' }, 400);
+  }
+
+  const campaign = await c.env.DB.prepare('SELECT * FROM campaigns WHERE id = ?')
+    .bind(campaignId)
+    .first<CampaignRow>();
+
+  if (!campaign) {
+    return c.json({ error: 'La campaña no existe.' }, 404);
+  }
+
+  const emailNorm = normalizeEmail(email);
+  const waNorm = normalizeWhatsapp(whatsapp);
+
+  // Verificar si ya existe un participante con este email o WhatsApp en la campaña
+  const existingByEmail = await c.env.DB.prepare(
+    'SELECT * FROM participants WHERE campaign_id = ? AND email_normalized = ?'
+  )
+    .bind(campaign.id, emailNorm)
+    .first<ParticipantRow>();
+
+  const existingByWa = await c.env.DB.prepare(
+    'SELECT * FROM participants WHERE campaign_id = ? AND whatsapp_normalized = ?'
+  )
+    .bind(campaign.id, waNorm)
+    .first<ParticipantRow>();
+
+  if (existingByEmail && existingByWa && existingByEmail.id === existingByWa.id) {
+    return c.json({
+      ok: true,
+      existing: true,
+      message: 'Ya estabas registrado en esta campaña. Te llevamos a tu link personal.',
+      statusUrl: `/estado/${existingByEmail.status_token}`,
+      shortUrl: `${getOrigin(c.req.raw)}/r/${existingByEmail.short_code}`,
+    });
+  }
+
+  if (existingByEmail) {
+    return c.json(
+      {
+        error:
+          'Ese correo electrónico ya está registrado en esta campaña. Si sos vos, usá "Ya me registré" para ver tu progreso.',
+      },
+      409
+    );
+  }
+
+  if (existingByWa) {
+    return c.json(
+      {
+        error:
+          'Ese número de WhatsApp ya está registrado en esta campaña. Si sos vos, usá "Ya me registré" para ver tu progreso.',
+      },
+      409
+    );
+  }
+
+  // Solo permitir nuevos registros si la campaña está abierta
+  if (!isCampaignOpen(campaign)) {
+    return c.json({ error: 'Esta campaña está pausada o ya finalizó.' }, 403);
+  }
+
+  const clientIp = getClientIp(c.req.raw);
+
+  // 1. Validar Cloudflare Turnstile (si está configurado)
+  const turnstile = await verifyTurnstile(c.env, body.turnstileToken, clientIp);
+  if (!turnstile.ok) {
+    return c.json({ error: turnstile.error }, 400);
+  }
+
+  // 2. Bloqueo de autorregistro desde el mismo navegador (cookie por campaña)
+  const ownCookieName = `rec_own_${campaign.id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 16)}`;
+  const ownCode = getCookie(c, ownCookieName);
+  if (ownCode) {
+    return c.json(
+      {
+        error:
+          'Ya se registró una participación desde este navegador para esta campaña. Si querés ver tu progreso, usá "Ya me registré".',
+      },
+      409
+    );
+  }
+
+  const ipHash = await hashIp(c.env, clientIp);
+
+  // 3. Control estricto por IP en la campaña
+  if (campaign.strict_ip === 1) {
+    const existingIp = await c.env.DB.prepare(
+      'SELECT id FROM participants WHERE campaign_id = ? AND ip_hash = ? LIMIT 1'
+    )
+      .bind(campaign.id, ipHash)
+      .first<{ id: string }>();
+
+    if (existingIp) {
+      return c.json(
+        {
+          error:
+            'Ya se registró una participación desde esta dirección IP para esta campaña. No se permiten múltiples registros desde la misma conexión.',
+        },
+        409
+      );
+    }
+  }
+
+  // 4. Resolver referente (si vino por un link corto /r/:code)
+  let referrerId: string | null = null;
+  if (refCode) {
+    const referrer = await c.env.DB.prepare(
+      'SELECT id, ip_hash, email_normalized, whatsapp_normalized FROM participants WHERE campaign_id = ? AND short_code = ?'
+    )
+      .bind(campaign.id, refCode)
+      .first<Pick<ParticipantRow, 'id' | 'ip_hash' | 'email_normalized' | 'whatsapp_normalized'>>();
+
+    if (
+      referrer &&
+      referrer.ip_hash !== ipHash &&
+      referrer.email_normalized !== emailNorm &&
+      referrer.whatsapp_normalized !== waNorm
+    ) {
+      referrerId = referrer.id;
+    }
+  }
+
+  // 5. Generar short_code único y guardar atómicamente
+  const participantId = crypto.randomUUID();
+  const statusToken = generateToken(16);
+  const now = new Date().toISOString();
+
+  let shortCode = generateShortCode(7);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const clash = await c.env.DB.prepare('SELECT id FROM participants WHERE short_code = ?')
+      .bind(shortCode)
+      .first();
+    if (!clash) break;
+    shortCode = generateShortCode(8);
+  }
+
+  const statements: D1PreparedStatement[] = [
+    c.env.DB.prepare(
+      `INSERT INTO participants (
+        id, campaign_id, name, email, email_normalized, whatsapp, whatsapp_normalized,
+        short_code, status_token, referred_by_id, ip_hash, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(
+      participantId,
+      campaign.id,
+      name,
+      email,
+      emailNorm,
+      whatsapp,
+      waNorm,
+      shortCode,
+      statusToken,
+      referrerId,
+      ipHash,
+      now
+    ),
+  ];
+
+  if (referrerId) {
+    statements.push(
+      c.env.DB.prepare('UPDATE participants SET referrals_count = referrals_count + 1 WHERE id = ?').bind(
+        referrerId
+      )
+    );
+  }
+
+  try {
+    await c.env.DB.batch(statements);
+  } catch (err) {
+    console.error('Error al registrar participante:', err);
+    return c.json(
+      { error: 'No se pudo completar el registro. Verificá si tu mail o WhatsApp ya estaban anotados.' },
+      409
+    );
+  }
+
+  const isHttps = new URL(c.req.url).protocol === 'https:';
+  setCookie(c, ownCookieName, shortCode, {
+    httpOnly: true,
+    secure: isHttps,
+    sameSite: 'Lax',
+    path: '/',
+    maxAge: 60 * 60 * 24 * 90,
+  });
+
+  return c.json(
+    {
+      ok: true,
+      existing: false,
+      statusUrl: `/estado/${statusToken}`,
+      shortUrl: `${getOrigin(c.req.raw)}/r/${shortCode}`,
+    },
+    201
+  );
+});
+
+apiPublic.post('/lookup', async (c) => {
+  let body: { campaignId?: string; email?: string; whatsapp?: string };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'Solicitud inválida.' }, 400);
+  }
+
+  const campaignId = (body.campaignId || '').trim();
+  const email = (body.email || '').trim();
+  const whatsapp = (body.whatsapp || '').trim();
+
+  if (!campaignId || (!email && !whatsapp)) {
+    return c.json({ error: 'Ingresá tu email o número de WhatsApp.' }, 400);
+  }
+
+  let participant: ParticipantRow | null = null;
+  if (email) {
+    participant = await c.env.DB.prepare(
+      'SELECT * FROM participants WHERE campaign_id = ? AND email_normalized = ?'
+    )
+      .bind(campaignId, normalizeEmail(email))
+      .first<ParticipantRow>();
+  }
+
+  if (!participant && whatsapp) {
+    participant = await c.env.DB.prepare(
+      'SELECT * FROM participants WHERE campaign_id = ? AND whatsapp_normalized = ?'
+    )
+      .bind(campaignId, normalizeWhatsapp(whatsapp))
+      .first<ParticipantRow>();
+  }
+
+  if (!participant) {
+    return c.json({ error: 'No encontramos un registro con esos datos en esta campaña.' }, 404);
+  }
+
+  return c.json({
+    ok: true,
+    statusUrl: `/estado/${participant.status_token}`,
+  });
+});

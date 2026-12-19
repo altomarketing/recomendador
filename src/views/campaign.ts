@@ -1,0 +1,308 @@
+import type { CampaignRow } from '../types';
+import { escapeHtml, isCampaignExpired, isCampaignOpen, resolveAbsoluteUrl } from '../lib/utils';
+import { renderLayout } from './layout';
+
+export interface CampaignViewProps {
+  campaign: CampaignRow;
+  origin: string;
+  pageUrl: string;
+  refCode?: string;
+  referrerName?: string;
+  turnstileSiteKey?: string;
+}
+
+export function renderCampaignPage(props: CampaignViewProps): string {
+  const { campaign, origin, pageUrl, refCode, referrerName, turnstileSiteKey } = props;
+  const open = isCampaignOpen(campaign);
+  const expired = isCampaignExpired(campaign);
+  const coverAbsolute = resolveAbsoluteUrl(origin, campaign.cover_image_url);
+
+  const ogTitle = referrerName
+    ? `${referrerName} te recomienda: ${campaign.title}`
+    : campaign.title;
+  const ogDescription =
+    campaign.subtitle || `Anotate y recomendá a ${campaign.referral_goal} personas para participar.`;
+
+  const turnstileHead = turnstileSiteKey
+    ? '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>'
+    : '';
+
+  const expiresBadge = campaign.expires_at
+    ? `<span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-200">
+        Vigente hasta ${escapeHtml(new Date(campaign.expires_at).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' }))}
+      </span>`
+    : '';
+
+  const body = `
+  <div class="mx-auto max-w-3xl px-4 py-8 sm:py-12">
+    ${
+      referrerName
+        ? `<div class="mb-5 flex items-center gap-3 rounded-2xl bg-indigo-600 px-5 py-3.5 text-white shadow-md shadow-indigo-200">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20 text-lg">🎉</span>
+            <p class="text-sm sm:text-base font-medium">
+              <strong>${escapeHtml(referrerName)}</strong> te recomendó esta oportunidad. ¡Anotate y sumá tus propios referidos!
+            </p>
+          </div>`
+        : ''
+    }
+
+    <article class="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200">
+      ${
+        campaign.cover_image_url
+          ? `<div class="aspect-[16/9] w-full overflow-hidden bg-slate-100">
+              <img src="${escapeHtml(campaign.cover_image_url)}" alt="${escapeHtml(campaign.title)}" class="h-full w-full object-cover" />
+            </div>`
+          : ''
+      }
+
+      <div class="p-6 sm:p-10">
+        <div class="flex flex-wrap items-center gap-2 mb-4">
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200">
+            🎯 Meta: ${campaign.referral_goal} ${campaign.referral_goal === 1 ? 'referido' : 'referidos'}
+          </span>
+          ${expiresBadge}
+        </div>
+
+        <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight text-slate-900">
+          ${escapeHtml(campaign.title)}
+        </h1>
+
+        ${
+          campaign.subtitle
+            ? `<p class="mt-3 text-base sm:text-lg text-slate-600">${escapeHtml(campaign.subtitle)}</p>`
+            : ''
+        }
+
+        <div class="campaign-html mt-6 border-t border-slate-100 pt-6">
+          ${campaign.html_content}
+        </div>
+      </div>
+    </article>
+
+    <section class="mt-8 rounded-3xl bg-white p-6 sm:p-10 shadow-sm ring-1 ring-slate-200">
+      ${
+        open
+          ? `
+          <div class="mb-6">
+            <h2 class="text-xl sm:text-2xl font-bold text-slate-900">Anotate y recibí tu link para recomendar</h2>
+            <p class="mt-1.5 text-sm text-slate-600">
+              Completá tus datos para generar tu enlace personal y compartirlo por WhatsApp, correo o redes.
+            </p>
+          </div>
+
+          <form id="register-form" class="space-y-4">
+            <input type="hidden" name="campaignId" value="${escapeHtml(campaign.id)}" />
+            <input type="hidden" name="refCode" value="${escapeHtml(refCode || '')}" />
+
+            <div>
+              <label for="name" class="block text-sm font-semibold text-slate-700">Nombre y apellido</label>
+              <input
+                id="name"
+                name="name"
+                type="text"
+                required
+                minlength="2"
+                maxlength="100"
+                placeholder="Ej. Juan Pérez"
+                class="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label for="email" class="block text-sm font-semibold text-slate-700">Correo electrónico</label>
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  required
+                  placeholder="juan@ejemplo.com"
+                  class="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
+
+              <div>
+                <label for="whatsapp" class="block text-sm font-semibold text-slate-700">WhatsApp</label>
+                <input
+                  id="whatsapp"
+                  name="whatsapp"
+                  type="tel"
+                  required
+                  placeholder="+54 9 11 1234-5678"
+                  class="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
+            </div>
+
+            ${
+              turnstileSiteKey
+                ? `<div class="pt-1">
+                    <div class="cf-turnstile" data-sitekey="${escapeHtml(turnstileSiteKey)}"></div>
+                  </div>`
+                : ''
+            }
+
+            <div id="form-error" class="hidden rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700 ring-1 ring-rose-200"></div>
+
+            <button
+              type="submit"
+              id="submit-btn"
+              class="w-full rounded-xl bg-indigo-600 px-6 py-3.5 text-base font-semibold text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-60 transition"
+            >
+              Registrarme y generar mi link
+            </button>
+          </form>
+        `
+          : `
+          <div class="rounded-2xl bg-slate-100 p-6 text-center">
+            <p class="text-lg font-bold text-slate-800">
+              ${expired ? 'Esta campaña ya finalizó' : 'Esta campaña se encuentra pausada'}
+            </p>
+            <p class="mt-1 text-sm text-slate-600">
+              Por el momento no se aceptan nuevos registros. Si ya te habías anotado, podés consultar tu progreso abajo.
+            </p>
+          </div>
+        `
+      }
+
+      <div class="mt-6 border-t border-slate-100 pt-5">
+        <button
+          type="button"
+          id="toggle-lookup"
+          class="text-sm font-semibold text-indigo-600 hover:text-indigo-700"
+        >
+          ¿Ya te registraste? Consultá tu progreso y tu link →
+        </button>
+
+        <form id="lookup-form" class="mt-4 hidden space-y-3 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
+          <p class="text-xs text-slate-600">Ingresá el correo o WhatsApp con el que te anotaste:</p>
+          <div class="flex flex-col gap-2 sm:flex-row">
+            <input
+              id="lookup-input"
+              type="text"
+              required
+              placeholder="Tu email o número de WhatsApp"
+              class="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            />
+            <button
+              type="submit"
+              class="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 transition"
+            >
+              Ver mi estado
+            </button>
+          </div>
+          <div id="lookup-error" class="hidden text-xs font-medium text-rose-600"></div>
+        </form>
+      </div>
+    </section>
+
+    <footer class="mt-8 text-center text-xs text-slate-400">
+      Impulsado por Recomendador
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const registerForm = document.getElementById('register-form');
+      const errorBox = document.getElementById('form-error');
+      const submitBtn = document.getElementById('submit-btn');
+
+      if (registerForm) {
+        registerForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          errorBox.classList.add('hidden');
+          errorBox.textContent = '';
+          submitBtn.disabled = true;
+          submitBtn.textContent = 'Generando tu link...';
+
+          const fd = new FormData(registerForm);
+          const payload = {
+            campaignId: fd.get('campaignId'),
+            refCode: fd.get('refCode'),
+            name: fd.get('name'),
+            email: fd.get('email'),
+            whatsapp: fd.get('whatsapp'),
+            turnstileToken: fd.get('cf-turnstile-response') || '',
+          };
+
+          try {
+            const res = await fetch('/api/register', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              errorBox.textContent = data.error || 'Ocurrió un error al registrarte.';
+              errorBox.classList.remove('hidden');
+              if (window.turnstile) {
+                try { window.turnstile.reset(); } catch {}
+              }
+              submitBtn.disabled = false;
+              submitBtn.textContent = 'Registrarme y generar mi link';
+              return;
+            }
+            window.location.href = data.statusUrl;
+          } catch {
+            errorBox.textContent = 'Error de conexión. Intentá nuevamente.';
+            errorBox.classList.remove('hidden');
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Registrarme y generar mi link';
+          }
+        });
+      }
+
+      const toggleLookup = document.getElementById('toggle-lookup');
+      const lookupForm = document.getElementById('lookup-form');
+      const lookupError = document.getElementById('lookup-error');
+      const lookupInput = document.getElementById('lookup-input');
+
+      if (toggleLookup && lookupForm) {
+        toggleLookup.addEventListener('click', () => {
+          lookupForm.classList.toggle('hidden');
+          if (!lookupForm.classList.contains('hidden')) lookupInput.focus();
+        });
+
+        lookupForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          lookupError.classList.add('hidden');
+          const value = lookupInput.value.trim();
+          const isEmail = value.includes('@');
+
+          try {
+            const res = await fetch('/api/lookup', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                campaignId: ${JSON.stringify(campaign.id)},
+                email: isEmail ? value : '',
+                whatsapp: isEmail ? '' : value,
+              }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              lookupError.textContent = data.error || 'No encontramos tu registro.';
+              lookupError.classList.remove('hidden');
+              return;
+            }
+            window.location.href = data.statusUrl;
+          } catch {
+            lookupError.textContent = 'Error de conexión.';
+            lookupError.classList.remove('hidden');
+          }
+        });
+      }
+    })();
+  </script>`;
+
+  return renderLayout({
+    title: campaign.title,
+    description: ogDescription,
+    ogTitle,
+    ogDescription,
+    ogImage: coverAbsolute,
+    ogUrl: pageUrl,
+    headExtra: turnstileHead,
+    body,
+  });
+}

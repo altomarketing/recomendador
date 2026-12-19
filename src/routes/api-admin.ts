@@ -1,0 +1,362 @@
+import { Hono } from 'hono';
+import type { CampaignRow, Env } from '../types';
+import {
+  clearAdminSession,
+  createAdminSession,
+  isAdminAuthenticated,
+  requireAdminApi,
+  verifyAdminCredentials,
+} from '../lib/auth';
+import { slugify, toCsvCell } from '../lib/utils';
+
+export const apiAdmin = new Hono<{ Bindings: Env }>();
+
+apiAdmin.post('/login', async (c) => {
+  let body: { username?: string; password?: string };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'Solicitud inválida.' }, 400);
+  }
+
+  const username = (body.username || '').trim();
+  const password = body.password || '';
+
+  if (!verifyAdminCredentials(c.env, username, password)) {
+    return c.json({ error: 'Usuario o contraseña incorrectos.' }, 401);
+  }
+
+  await createAdminSession(c, username);
+  return c.json({ ok: true, username });
+});
+
+apiAdmin.post('/logout', (c) => {
+  clearAdminSession(c);
+  return c.json({ ok: true });
+});
+
+apiAdmin.get('/me', async (c) => {
+  const authed = await isAdminAuthenticated(c);
+  return c.json({ authenticated: authed });
+});
+
+// Todas las rutas siguientes requieren sesión de administrador
+apiAdmin.use('/*', requireAdminApi);
+
+apiAdmin.get('/campaigns', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT
+      c.*,
+      (SELECT COUNT(*) FROM participants p WHERE p.campaign_id = c.id) AS participants_count,
+      (SELECT COALESCE(SUM(p.clicks_count), 0) FROM participants p WHERE p.campaign_id = c.id) AS total_clicks,
+      (SELECT COUNT(*) FROM participants p WHERE p.campaign_id = c.id AND p.referred_by_id IS NOT NULL) AS referred_registrations,
+      (SELECT COUNT(*) FROM participants p WHERE p.campaign_id = c.id AND p.referrals_count >= c.referral_goal) AS winners_count,
+      (SELECT COUNT(*) FROM participants p WHERE p.campaign_id = c.id AND p.prize_delivered = 1) AS delivered_count
+    FROM campaigns c
+    ORDER BY c.created_at DESC`
+  ).all();
+
+  return c.json({ campaigns: results || [] });
+});
+
+apiAdmin.post('/campaigns', async (c) => {
+  let body: Partial<CampaignRow>;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'Solicitud inválida.' }, 400);
+  }
+
+  const title = (body.title || '').trim();
+  if (!title) return c.json({ error: 'El título de la campaña es obligatorio.' }, 400);
+
+  const rawSlug = (body.slug || '').trim() || title;
+  const slug = slugify(rawSlug);
+  if (!slug) return c.json({ error: 'El slug de la campaña es inválido.' }, 400);
+
+  const existing = await c.env.DB.prepare('SELECT id FROM campaigns WHERE slug = ?').bind(slug).first();
+  if (existing) {
+    return c.json({ error: `Ya existe una campaña con la URL /c/${slug}. Elegí otro slug.` }, 409);
+  }
+
+  const htmlContent = (body.html_content || '').trim();
+  if (!htmlContent) return c.json({ error: 'El contenido HTML de la campaña es obligatorio.' }, 400);
+
+  const subtitle = (body.subtitle || '').trim();
+  const coverImageUrl = (body.cover_image_url || '').trim();
+  const shareSubject = (body.share_subject || '').trim() || `{{nombre}} te recomienda: ${title}`;
+  const shareMessage =
+    (body.share_message || '').trim() ||
+    `¡Hola! Soy {{nombre}} y te recomiendo esto: ${title}. Anotate desde mi link: {{link}}`;
+  const referralGoal = Math.max(1, Math.min(1000, Number(body.referral_goal) || 3));
+  const status = body.status === 'paused' ? 'paused' : 'active';
+  const expiresAt = body.expires_at && String(body.expires_at).trim() ? String(body.expires_at).trim() : null;
+  const strictIp = body.strict_ip === 0 ? 0 : 1;
+
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+
+  await c.env.DB.prepare(
+    `INSERT INTO campaigns (
+      id, slug, title, subtitle, html_content, cover_image_url,
+      share_subject, share_message, referral_goal, status, expires_at,
+      strict_ip, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  )
+    .bind(
+      id,
+      slug,
+      title,
+      subtitle,
+      htmlContent,
+      coverImageUrl,
+      shareSubject,
+      shareMessage,
+      referralGoal,
+      status,
+      expiresAt,
+      strictIp,
+      now,
+      now
+    )
+    .run();
+
+  const created = await c.env.DB.prepare('SELECT * FROM campaigns WHERE id = ?').bind(id).first<CampaignRow>();
+  return c.json({ campaign: created }, 201);
+});
+
+apiAdmin.put('/campaigns/:id', async (c) => {
+  const id = c.req.param('id');
+  const current = await c.env.DB.prepare('SELECT * FROM campaigns WHERE id = ?').bind(id).first<CampaignRow>();
+  if (!current) return c.json({ error: 'Campaña no encontrada.' }, 404);
+
+  let body: Partial<CampaignRow>;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'Solicitud inválida.' }, 400);
+  }
+
+  const title = (body.title ?? current.title).trim();
+  if (!title) return c.json({ error: 'El título es obligatorio.' }, 400);
+
+  const slug = slugify((body.slug ?? current.slug).trim());
+  if (!slug) return c.json({ error: 'El slug es inválido.' }, 400);
+
+  if (slug !== current.slug) {
+    const clash = await c.env.DB.prepare('SELECT id FROM campaigns WHERE slug = ? AND id != ?')
+      .bind(slug, id)
+      .first();
+    if (clash) {
+      return c.json({ error: `Ya existe otra campaña con la URL /c/${slug}.` }, 409);
+    }
+  }
+
+  const subtitle = (body.subtitle ?? current.subtitle).trim();
+  const htmlContent = (body.html_content ?? current.html_content).trim();
+  const coverImageUrl = (body.cover_image_url ?? current.cover_image_url).trim();
+  const shareSubject = (body.share_subject ?? current.share_subject).trim();
+  const shareMessage = (body.share_message ?? current.share_message).trim();
+  const referralGoal = Math.max(1, Math.min(1000, Number(body.referral_goal ?? current.referral_goal) || 3));
+  const status = body.status === 'paused' ? 'paused' : 'active';
+  const expiresAt =
+    body.expires_at === undefined
+      ? current.expires_at
+      : body.expires_at && String(body.expires_at).trim()
+        ? String(body.expires_at).trim()
+        : null;
+  const strictIp = body.strict_ip === undefined ? current.strict_ip : body.strict_ip ? 1 : 0;
+  const now = new Date().toISOString();
+
+  await c.env.DB.prepare(
+    `UPDATE campaigns SET
+      slug = ?, title = ?, subtitle = ?, html_content = ?, cover_image_url = ?,
+      share_subject = ?, share_message = ?, referral_goal = ?, status = ?,
+      expires_at = ?, strict_ip = ?, updated_at = ?
+    WHERE id = ?`
+  )
+    .bind(
+      slug,
+      title,
+      subtitle,
+      htmlContent,
+      coverImageUrl,
+      shareSubject,
+      shareMessage,
+      referralGoal,
+      status,
+      expiresAt,
+      strictIp,
+      now,
+      id
+    )
+    .run();
+
+  const updated = await c.env.DB.prepare('SELECT * FROM campaigns WHERE id = ?').bind(id).first<CampaignRow>();
+  return c.json({ campaign: updated });
+});
+
+apiAdmin.delete('/campaigns/:id', async (c) => {
+  const id = c.req.param('id');
+  await c.env.DB.prepare('DELETE FROM campaigns WHERE id = ?').bind(id).run();
+  return c.json({ ok: true });
+});
+
+apiAdmin.get('/campaigns/:id/participants', async (c) => {
+  const id = c.req.param('id');
+  const campaign = await c.env.DB.prepare('SELECT * FROM campaigns WHERE id = ?').bind(id).first<CampaignRow>();
+  if (!campaign) return c.json({ error: 'Campaña no encontrada.' }, 404);
+
+  const { results } = await c.env.DB.prepare(
+    `SELECT
+      p.id, p.name, p.email, p.whatsapp, p.short_code, p.status_token,
+      p.referred_by_id, p.clicks_count, p.referrals_count,
+      p.prize_delivered, p.prize_delivered_at, p.created_at,
+      r.name AS referrer_name, r.short_code AS referrer_short_code
+    FROM participants p
+    LEFT JOIN participants r ON p.referred_by_id = r.id
+    WHERE p.campaign_id = ?
+    ORDER BY p.referrals_count DESC, p.clicks_count DESC, p.created_at DESC`
+  )
+    .bind(id)
+    .all();
+
+  return c.json({ campaign, participants: results || [] });
+});
+
+apiAdmin.patch('/participants/:id/prize', async (c) => {
+  const id = c.req.param('id');
+  let body: { delivered?: boolean };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'Solicitud inválida.' }, 400);
+  }
+
+  const delivered = body.delivered ? 1 : 0;
+  const deliveredAt = delivered ? new Date().toISOString() : null;
+
+  await c.env.DB.prepare('UPDATE participants SET prize_delivered = ?, prize_delivered_at = ? WHERE id = ?')
+    .bind(delivered, deliveredAt, id)
+    .run();
+
+  return c.json({ ok: true, prize_delivered: delivered, prize_delivered_at: deliveredAt });
+});
+
+apiAdmin.delete('/participants/:id', async (c) => {
+  const id = c.req.param('id');
+  const participant = await c.env.DB.prepare('SELECT id, referred_by_id FROM participants WHERE id = ?')
+    .bind(id)
+    .first<{ id: string; referred_by_id: string | null }>();
+
+  if (!participant) return c.json({ error: 'Participante no encontrado.' }, 404);
+
+  const stmts: D1PreparedStatement[] = [
+    c.env.DB.prepare('DELETE FROM participants WHERE id = ?').bind(id),
+  ];
+
+  if (participant.referred_by_id) {
+    stmts.push(
+      c.env.DB.prepare(
+        'UPDATE participants SET referrals_count = MAX(0, referrals_count - 1) WHERE id = ?'
+      ).bind(participant.referred_by_id)
+    );
+  }
+
+  await c.env.DB.batch(stmts);
+  return c.json({ ok: true });
+});
+
+apiAdmin.get('/campaigns/:id/export.csv', async (c) => {
+  const id = c.req.param('id');
+  const campaign = await c.env.DB.prepare('SELECT * FROM campaigns WHERE id = ?').bind(id).first<CampaignRow>();
+  if (!campaign) return c.json({ error: 'Campaña no encontrada.' }, 404);
+
+  const { results } = await c.env.DB.prepare(
+    `SELECT
+      p.name, p.email, p.whatsapp, p.short_code,
+      p.clicks_count, p.referrals_count, p.prize_delivered, p.prize_delivered_at, p.created_at,
+      r.name AS referrer_name, r.email AS referrer_email
+    FROM participants p
+    LEFT JOIN participants r ON p.referred_by_id = r.id
+    WHERE p.campaign_id = ?
+    ORDER BY p.referrals_count DESC, p.created_at DESC`
+  )
+    .bind(id)
+    .all<Record<string, string | number | null>>();
+
+  const headers = [
+    'Nombre',
+    'Email',
+    'WhatsApp',
+    'CodigoCorto',
+    'ClicsUnicos',
+    'ReferidosConfirmados',
+    'AlcanzoMeta',
+    'PremioEntregado',
+    'FechaEntregaPremio',
+    'InvitadoPorNombre',
+    'InvitadoPorEmail',
+    'FechaRegistro',
+  ];
+
+  const rows = (results || []).map((row) => [
+    toCsvCell(row.name),
+    toCsvCell(row.email),
+    toCsvCell(row.whatsapp),
+    toCsvCell(row.short_code),
+    toCsvCell(row.clicks_count),
+    toCsvCell(row.referrals_count),
+    toCsvCell(Number(row.referrals_count) >= campaign.referral_goal ? 'SI' : 'NO'),
+    toCsvCell(Number(row.prize_delivered) === 1 ? 'SI' : 'NO'),
+    toCsvCell(row.prize_delivered_at || ''),
+    toCsvCell(row.referrer_name || ''),
+    toCsvCell(row.referrer_email || ''),
+    toCsvCell(row.created_at),
+  ]);
+
+  const csv = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+  return new Response(csv, {
+    headers: {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="recomendador-${campaign.slug}.csv"`,
+    },
+  });
+});
+
+apiAdmin.post('/upload', async (c) => {
+  const body = await c.req.parseBody();
+  const rawFile = body['file'];
+  if (!rawFile || typeof rawFile === 'string') {
+    return c.json({ error: 'No se recibió ninguna imagen.' }, 400);
+  }
+  const file = rawFile as unknown as { type: string; size: number; arrayBuffer: () => Promise<ArrayBuffer> };
+
+  const allowedTypes: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'image/gif': 'gif',
+  };
+
+  const ext = allowedTypes[file.type];
+  if (!ext) {
+    return c.json({ error: 'Formato no permitido. Usá JPG, PNG, WebP o GIF.' }, 400);
+  }
+
+  if (file.size > 5 * 1024 * 1024) {
+    return c.json({ error: 'La imagen no puede superar los 5 MB.' }, 400);
+  }
+
+  const key = `covers/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+  const bytes = await file.arrayBuffer();
+
+  await c.env.MEDIA.put(key, bytes, {
+    httpMetadata: {
+      contentType: file.type,
+      cacheControl: 'public, max-age=31536000, immutable',
+    },
+  });
+
+  return c.json({ ok: true, url: `/media/${key}` }, 201);
+});

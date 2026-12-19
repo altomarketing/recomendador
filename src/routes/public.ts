@@ -1,0 +1,243 @@
+import { Hono } from 'hono';
+import type { CampaignRow, Env, ParticipantRow } from '../types';
+import { escapeHtml, getClientIp, getOrigin, hashIp } from '../lib/utils';
+import { renderLayout } from '../views/layout';
+import { renderCampaignPage } from '../views/campaign';
+import { renderStatusPage } from '../views/status';
+
+export const publicRoutes = new Hono<{ Bindings: Env }>();
+
+const BOT_UA_REGEX =
+  /WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|Slackbot|LinkedInBot|Discordbot|bot|crawler|spider/i;
+
+publicRoutes.get('/', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT id, slug, title, subtitle, cover_image_url, referral_goal, expires_at
+     FROM campaigns
+     WHERE status = 'active'
+     ORDER BY created_at DESC
+     LIMIT 20`
+  ).all<Pick<CampaignRow, 'id' | 'slug' | 'title' | 'subtitle' | 'cover_image_url' | 'referral_goal' | 'expires_at'>>();
+
+  const campaigns = results || [];
+  const cards = campaigns.length
+    ? campaigns
+        .map(
+          (camp) => `
+          <a href="/c/${escapeHtml(camp.slug)}" class="group block overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 hover:ring-indigo-400 transition">
+            ${
+              camp.cover_image_url
+                ? `<div class="aspect-[16/9] overflow-hidden bg-slate-100">
+                    <img src="${escapeHtml(camp.cover_image_url)}" alt="${escapeHtml(camp.title)}" class="h-full w-full object-cover group-hover:scale-[1.02] transition" />
+                  </div>`
+                : ''
+            }
+            <div class="p-5">
+              <span class="inline-block rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
+                Meta: ${camp.referral_goal} ${camp.referral_goal === 1 ? 'referido' : 'referidos'}
+              </span>
+              <h2 class="mt-2 text-lg font-bold text-slate-900 group-hover:text-indigo-600 transition">
+                ${escapeHtml(camp.title)}
+              </h2>
+              ${camp.subtitle ? `<p class="mt-1 text-sm text-slate-600 line-clamp-2">${escapeHtml(camp.subtitle)}</p>` : ''}
+            </div>
+          </a>`
+        )
+        .join('')
+    : `<div class="rounded-2xl bg-white p-10 text-center ring-1 ring-slate-200">
+        <p class="text-base font-semibold text-slate-700">Todavía no hay campañas activas.</p>
+        <p class="mt-1 text-sm text-slate-500">Ingresá al panel de administrador para crear tu primera campaña.</p>
+        <a href="/admin" class="mt-4 inline-block rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">
+          Ir al Admin
+        </a>
+      </div>`;
+
+  const html = renderLayout({
+    title: c.env.APP_NAME || 'Recomendador',
+    description: 'Campañas activas de recomendación.',
+    body: `
+      <div class="mx-auto max-w-4xl px-4 py-10">
+        <header class="mb-8 flex items-center justify-between">
+          <div>
+            <h1 class="text-2xl font-extrabold tracking-tight text-slate-900">🚀 ${escapeHtml(c.env.APP_NAME || 'Recomendador')}</h1>
+            <p class="text-sm text-slate-500">Campañas activas para recomendar y ganar</p>
+          </div>
+          <a href="/admin" class="rounded-xl bg-white px-4 py-2 text-xs font-semibold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50">
+            Admin
+          </a>
+        </header>
+        <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
+          ${cards}
+        </div>
+      </div>
+    `,
+  });
+
+  return c.html(html);
+});
+
+publicRoutes.get('/c/:slug', async (c) => {
+  const slug = c.req.param('slug').trim().toLowerCase();
+  const campaign = await c.env.DB.prepare('SELECT * FROM campaigns WHERE slug = ?')
+    .bind(slug)
+    .first<CampaignRow>();
+
+  if (!campaign) {
+    return c.html(
+      renderLayout({
+        title: 'Campaña no encontrada',
+        body: `<div class="mx-auto max-w-md px-4 py-20 text-center">
+          <h1 class="text-2xl font-bold text-slate-900">Campaña no encontrada</h1>
+          <p class="mt-2 text-sm text-slate-600">El enlace que abriste no existe o fue eliminado.</p>
+          <a href="/" class="mt-6 inline-block rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white">Ir al inicio</a>
+        </div>`,
+      }),
+      404
+    );
+  }
+
+  const origin = getOrigin(c.req.raw);
+  return c.html(
+    renderCampaignPage({
+      campaign,
+      origin,
+      pageUrl: `${origin}/c/${campaign.slug}`,
+      turnstileSiteKey: c.env.TURNSTILE_SITE_KEY,
+    })
+  );
+});
+
+// Acortador propio: /r/:code
+// Renderiza directamente la campaña con Open Graph personalizado (sin redirect)
+// para que WhatsApp, Facebook, X y Telegram muestren la vista previa correcta.
+publicRoutes.get('/r/:code', async (c) => {
+  const code = c.req.param('code').trim().toLowerCase();
+  const participant = await c.env.DB.prepare('SELECT * FROM participants WHERE short_code = ?')
+    .bind(code)
+    .first<ParticipantRow>();
+
+  if (!participant) {
+    return c.html(
+      renderLayout({
+        title: 'Enlace no encontrado',
+        body: `<div class="mx-auto max-w-md px-4 py-20 text-center">
+          <h1 class="text-2xl font-bold text-slate-900">Enlace inválido</h1>
+          <p class="mt-2 text-sm text-slate-600">Este link de recomendación no existe o ya venció.</p>
+          <a href="/" class="mt-6 inline-block rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white">Ver campañas</a>
+        </div>`,
+      }),
+      404
+    );
+  }
+
+  const campaign = await c.env.DB.prepare('SELECT * FROM campaigns WHERE id = ?')
+    .bind(participant.campaign_id)
+    .first<CampaignRow>();
+
+  if (!campaign) {
+    return c.notFound();
+  }
+
+  // Registrar clic único por IP (ignorando crawlers de vista previa y al propio referente)
+  const ua = c.req.header('User-Agent') || '';
+  if (!BOT_UA_REGEX.test(ua)) {
+    const clientIp = getClientIp(c.req.raw);
+    const ipHash = await hashIp(c.env, clientIp);
+
+    if (ipHash !== participant.ip_hash) {
+      try {
+        const res = await c.env.DB.prepare(
+          'INSERT OR IGNORE INTO link_clicks (participant_id, campaign_id, ip_hash, user_agent, created_at) VALUES (?, ?, ?, ?, ?)'
+        )
+          .bind(participant.id, campaign.id, ipHash, ua.slice(0, 200), new Date().toISOString())
+          .run();
+
+        if ((res.meta?.changes || 0) > 0) {
+          await c.env.DB.prepare('UPDATE participants SET clicks_count = clicks_count + 1 WHERE id = ?')
+            .bind(participant.id)
+            .run();
+        }
+      } catch (err) {
+        console.error('Error registrando clic:', err);
+      }
+    }
+  }
+
+  const origin = getOrigin(c.req.raw);
+  const firstName = participant.name.split(/\s+/)[0] || participant.name;
+
+  return c.html(
+    renderCampaignPage({
+      campaign,
+      origin,
+      pageUrl: `${origin}/r/${participant.short_code}`,
+      refCode: participant.short_code,
+      referrerName: firstName,
+      turnstileSiteKey: c.env.TURNSTILE_SITE_KEY,
+    })
+  );
+});
+
+publicRoutes.get('/estado/:token', async (c) => {
+  const token = c.req.param('token').trim();
+  const participant = await c.env.DB.prepare('SELECT * FROM participants WHERE status_token = ?')
+    .bind(token)
+    .first<ParticipantRow>();
+
+  if (!participant) {
+    return c.html(
+      renderLayout({
+        title: 'Estado no encontrado',
+        body: `<div class="mx-auto max-w-md px-4 py-20 text-center">
+          <h1 class="text-2xl font-bold text-slate-900">Enlace de estado no encontrado</h1>
+          <p class="mt-2 text-sm text-slate-600">Verificá el link o consultá tu estado desde la página de la campaña.</p>
+          <a href="/" class="mt-6 inline-block rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white">Ir al inicio</a>
+        </div>`,
+      }),
+      404
+    );
+  }
+
+  const campaign = await c.env.DB.prepare('SELECT * FROM campaigns WHERE id = ?')
+    .bind(participant.campaign_id)
+    .first<CampaignRow>();
+
+  if (!campaign) return c.notFound();
+
+  const { results } = await c.env.DB.prepare(
+    'SELECT name, created_at FROM participants WHERE referred_by_id = ? ORDER BY created_at DESC LIMIT 100'
+  )
+    .bind(participant.id)
+    .all<{ name: string; created_at: string }>();
+
+  return c.html(
+    renderStatusPage({
+      campaign,
+      participant,
+      referredFriends: results || [],
+      origin: getOrigin(c.req.raw),
+    })
+  );
+});
+
+// Servir imágenes subidas a Cloudflare R2
+publicRoutes.get('/media/*', async (c) => {
+  const key = c.req.path.replace(/^\/media\//, '');
+  if (!key || key.includes('..')) {
+    return c.notFound();
+  }
+
+  const obj = await c.env.MEDIA.get(key);
+  if (!obj) {
+    return c.notFound();
+  }
+
+  const headers = new Headers();
+  obj.writeHttpMetadata(headers);
+  headers.set('etag', obj.httpEtag);
+  if (!headers.has('cache-control')) {
+    headers.set('cache-control', 'public, max-age=31536000, immutable');
+  }
+
+  return new Response(obj.body, { headers });
+});

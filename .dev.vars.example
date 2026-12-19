@@ -1,0 +1,5 @@
+ADMIN_USER=admin
+ADMIN_PASS=admin123
+SESSION_SECRET=cambia-este-secreto-en-produccion
+IP_HASH_SALT=cambia-esta-sal-en-produccion
+TURNSTILE_SECRET_KEY=
