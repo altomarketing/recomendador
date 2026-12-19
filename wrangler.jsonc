@@ -12,7 +12,7 @@
     {
       "binding": "DB",
       "database_name": "recomendador-db",
-      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+      "database_id": "111d5493-c2ca-4556-afde-31feffec93e2",
       "migrations_dir": "migrations"
     }
   ],
