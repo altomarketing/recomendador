@@ -49,7 +49,10 @@ apiAdmin.get('/campaigns', async (c) => {
       c.*,
       (SELECT COUNT(*) FROM participants p WHERE p.campaign_id = c.id) AS participants_count,
       (SELECT COALESCE(SUM(p.clicks_count), 0) FROM participants p WHERE p.campaign_id = c.id) AS total_clicks,
+      (SELECT COUNT(*) FROM participants p WHERE p.campaign_id = c.id AND p.referred_by_id IS NULL) AS direct_participants,
       (SELECT COUNT(*) FROM participants p WHERE p.campaign_id = c.id AND p.referred_by_id IS NOT NULL) AS referred_registrations,
+      (SELECT COUNT(*) FROM participants p WHERE p.campaign_id = c.id AND p.referred_by_id IS NOT NULL AND p.referral_counted != 0) AS valid_referred_registrations,
+      (SELECT COUNT(*) FROM participants p JOIN participants r ON p.referred_by_id = r.id WHERE p.campaign_id = c.id AND r.referred_by_id IS NOT NULL) AS level2_plus_registrations,
       (SELECT COUNT(*) FROM participants p WHERE p.campaign_id = c.id AND p.referrals_count >= c.referral_goal) AS winners_count,
       (SELECT COUNT(*) FROM participants p WHERE p.campaign_id = c.id AND p.prize_delivered = 1) AS delivered_count
     FROM campaigns c
@@ -235,7 +238,8 @@ apiAdmin.get('/campaigns/:id/participants', async (c) => {
       p.id, p.name, p.email, p.whatsapp, p.short_code, p.status_token,
       p.referred_by_id, p.referral_counted, p.clicks_count, p.referrals_count,
       p.prize_delivered, p.prize_delivered_at, p.created_at,
-      r.name AS referrer_name, r.short_code AS referrer_short_code
+      r.name AS referrer_name, r.short_code AS referrer_short_code,
+      r.referred_by_id AS referrer_parent_id
     FROM participants p
     LEFT JOIN participants r ON p.referred_by_id = r.id
     WHERE p.campaign_id = ?
@@ -244,7 +248,28 @@ apiAdmin.get('/campaigns/:id/participants', async (c) => {
     .bind(id)
     .all();
 
-  return c.json({ campaign, participants: results || [] });
+  const rows = (results || []) as Array<Record<string, unknown>>;
+  const totalClicks = rows.reduce((sum, r) => sum + Number(r.clicks_count || 0), 0);
+  const directParticipants = rows.filter((r) => !r.referred_by_id).length;
+  const validReferred = rows.filter((r) => Boolean(r.referred_by_id) && Number(r.referral_counted) !== 0).length;
+  const level1Count = rows.filter((r) => Boolean(r.referred_by_id) && !r.referrer_parent_id).length;
+  const level2PlusCount = rows.filter((r) => Boolean(r.referred_by_id) && Boolean(r.referrer_parent_id)).length;
+  const conversionRate = totalClicks > 0 ? Math.round((validReferred / totalClicks) * 1000) / 10 : 0;
+  const viralK = directParticipants > 0 ? Math.round((validReferred / directParticipants) * 100) / 100 : 0;
+
+  return c.json({
+    campaign,
+    participants: rows,
+    metrics: {
+      total_clicks: totalClicks,
+      direct_participants: directParticipants,
+      valid_referred: validReferred,
+      level1_count: level1Count,
+      level2_plus_count: level2PlusCount,
+      conversion_rate: conversionRate,
+      viral_k: viralK,
+    },
+  });
 });
 
 apiAdmin.patch('/participants/:id/prize', async (c) => {

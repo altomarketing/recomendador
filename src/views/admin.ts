@@ -77,6 +77,8 @@ export function renderAdminPage(authenticated: boolean): string {
             </div>
           </div>
 
+          <div id="part-viral-kpis" class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4"></div>
+
           <div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
             <input
               id="part-search"
@@ -448,6 +450,14 @@ export function renderAdminPage(authenticated: boolean): string {
           .map((c) => {
             const publicUrl = window.location.origin + '/c/' + c.slug;
             const isActive = c.status === 'active';
+            const totalClicks = Number(c.total_clicks || 0);
+            const directCount = Number(c.direct_participants || 0);
+            const validRefs = Number(c.valid_referred_registrations || 0);
+            const level2Plus = Number(c.level2_plus_registrations || 0);
+            const convRate = totalClicks > 0 ? ((validRefs / totalClicks) * 100).toFixed(1) : '0.0';
+            const viralK = directCount > 0 ? (validRefs / directCount).toFixed(2) : '0.00';
+            const kClass = Number(viralK) >= 1 ? 'text-emerald-700' : Number(viralK) >= 0.5 ? 'text-indigo-700' : 'text-slate-700';
+
             return \`<div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
               <div class="flex flex-wrap items-start justify-between gap-4">
                 <div>
@@ -483,9 +493,15 @@ export function renderAdminPage(authenticated: boolean): string {
 
               <div class="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3 text-xs sm:grid-cols-4">
                 <div><span class="text-slate-400">Registrados:</span> <strong class="text-slate-800">\${c.participants_count || 0}</strong></div>
-                <div><span class="text-slate-400">Clics únicos:</span> <strong class="text-slate-800">\${c.total_clicks || 0}</strong></div>
+                <div><span class="text-slate-400">Clics únicos:</span> <strong class="text-slate-800">\${totalClicks}</strong></div>
                 <div><span class="text-slate-400">Metas cumplidas:</span> <strong class="text-emerald-700">\${c.winners_count || 0}</strong></div>
                 <div><span class="text-slate-400">Premios entregados:</span> <strong class="text-slate-800">\${c.delivered_count || 0}</strong></div>
+              </div>
+
+              <div class="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-xl bg-slate-50 px-3.5 py-2 text-xs text-slate-600">
+                <span>Conversión clic → registro: <strong class="text-slate-900">\${convRate}%</strong></span>
+                <span>Factor viral (K): <strong class="\${kClass}">\${viralK}</strong></span>
+                <span>Cadena viral: <strong class="text-slate-900">Nivel 1: \${Math.max(0, Number(c.referred_registrations || 0) - level2Plus)}</strong> · <strong class="text-indigo-700">Nivel 2+: \${level2Plus}</strong></span>
               </div>
             </div>\`;
           })
@@ -532,6 +548,45 @@ export function renderAdminPage(authenticated: boolean): string {
           'Meta: ' + currentCampaign.referral_goal + ' referidos · Total registrados: ' + participants.length;
         document.getElementById('btn-export-csv').href = '/api/admin/campaigns/' + currentCampaign.id + '/export.csv';
         document.getElementById('part-search').value = '';
+
+        const m = data.metrics || {};
+        const kVal = Number(m.viral_k || 0);
+        const kBadge = kVal >= 1 ? 'text-emerald-600' : kVal >= 0.5 ? 'text-indigo-600' : 'text-slate-900';
+        document.getElementById('part-viral-kpis').innerHTML = [
+          {
+            label: 'Conversión clic → registro',
+            val: (m.conversion_rate ?? 0) + '%',
+            sub: (m.valid_referred || 0) + ' nuevos / ' + (m.total_clicks || 0) + ' clics',
+            cls: 'text-slate-900',
+          },
+          {
+            label: 'Factor viral (K)',
+            val: kVal.toFixed(2),
+            sub: (m.direct_participants || 0) + ' directos iniciales',
+            cls: kBadge,
+          },
+          {
+            label: 'Referidos Nivel 1',
+            val: m.level1_count || 0,
+            sub: 'Invitados por directos',
+            cls: 'text-slate-900',
+          },
+          {
+            label: 'Referidos Nivel 2+',
+            val: m.level2_plus_count || 0,
+            sub: 'Invitados por invitados',
+            cls: 'text-indigo-600',
+          },
+        ]
+          .map(
+            (card) => \`<div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+              <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">\${card.label}</p>
+              <p class="mt-1 text-2xl font-extrabold \${card.cls}">\${card.val}</p>
+              <p class="mt-0.5 text-xs text-slate-400">\${card.sub}</p>
+            </div>\`
+          )
+          .join('');
+
         updateFilterButtons();
         renderParticipants();
         showSection('participants');

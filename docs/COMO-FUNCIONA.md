@@ -13,7 +13,7 @@
    - El participante ingresa su nombre, correo electrónico y WhatsApp.
    - El sistema genera automáticamente su **enlace corto personal** (`/r/:codigo`) y su **panel privado de progreso** (`/estado/:token`).
 3. **Compartir desde sus propios canales:**
-   - Desde `/estado/:token`, el participante tiene su enlace listo para copiar, un mensaje prearmado editable y botones directos para compartir desde su propio **WhatsApp**, **Email (`mailto:`)**, **Telegram**, **X**, **Facebook** o **Compartir nativo en celular**.
+   - Desde `/estado/:token`, el participante tiene su enlace listo para copiar, un **código QR descargable en PNG o SVG** (`/r/:codigo/qr.svg`) ideal para Estados de WhatsApp o Instagram Stories, **4 variantes de mensaje en un clic** (*Recomendado*, *Cercano*, *Corto*, *Para grupos*) y botones directos para compartir desde su propio **WhatsApp**, **Email (`mailto:`)**, **Telegram**, **X**, **Facebook** o **Compartir nativo en celular**.
    - Cuando pega su link en WhatsApp o redes sociales, se genera automáticamente una **vista previa Open Graph** con la imagen de portada y el título personalizado (*"María te recomienda: ..."*).
 4. **Desbloqueo automático del premio (Mensaje de éxito):**
    - Mientras el participante todavía no alcanzó la meta, ve una tarjeta **blureada y bloqueada** con candado indicando cuántas personas le faltan. Por seguridad, el servidor **no envía** el contenido real ni los enlaces de retiro en el HTML hasta que el objetivo esté cumplido.

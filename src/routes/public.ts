@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { renderSVG } from 'uqr';
 import type { CampaignRow, Env, ParticipantRow } from '../types';
 import { escapeHtml, getClientIp, getOrigin, hashIp } from '../lib/utils';
 import { renderLayout } from '../views/layout';
@@ -199,6 +200,28 @@ publicRoutes.get('/r/:code', async (c) => {
       turnstileSiteKey: c.env.TURNSTILE_SITE_KEY,
     })
   );
+});
+
+// Código QR en SVG para el link corto /r/:code (sin dependencias de APIs externas)
+publicRoutes.get('/r/:code/qr.svg', async (c) => {
+  const code = c.req.param('code').trim().toLowerCase();
+  const participant = await c.env.DB.prepare('SELECT short_code FROM participants WHERE short_code = ?')
+    .bind(code)
+    .first<{ short_code: string }>();
+
+  if (!participant) {
+    return c.notFound();
+  }
+
+  const origin = getOrigin(c.req.raw);
+  const svg = renderSVG(`${origin}/r/${participant.short_code}`, { border: 2, ecc: 'M' });
+
+  return new Response(svg, {
+    headers: {
+      'Content-Type': 'image/svg+xml; charset=utf-8',
+      'Cache-Control': 'public, max-age=86400',
+    },
+  });
 });
 
 publicRoutes.get('/estado/:token', async (c) => {
