@@ -1,0 +1,32 @@
+# Changelog
+
+Todos los cambios relevantes de **Recomendador** se documentan en este archivo siguiendo [Semantic Versioning](https://semver.org/).
+
+## [1.2.0] - 2026-12-20
+
+### Agregado
+- **Métricas virales en `/admin`:** tasa de conversión clic → registro (%), Factor viral (`K`) y profundidad de cadena (**Nivel 1** vs. **Nivel 2+**) visibles en cada tarjeta de campaña y en la vista de Participantes.
+- **Código QR descargable (`/r/:codigo/qr.svg`):** generación de QR del enlace corto directamente en Cloudflare Workers (`uqr`, sin APIs externas), con descarga en **PNG (600×600)** y **SVG** desde `/estado/:token` para Estados de WhatsApp o Stories.
+- **4 variantes de mensaje en un clic** en `/estado/:token`: *Recomendado*, *Cercano*, *Corto* y *Para grupos*.
+- **FOMO y Prueba Social en la landing (`/c/:slug` y `/r/:codigo`):**
+  - Contador regresivo en vivo (`⏳ Termina en Xd XXh XXm XXs`) cuando la campaña tiene fecha límite.
+  - Badge dinámico *"🔥 Ya participan X personas"* con umbral mínimo configurable en el Admin (`Prueba social desde`, por defecto `10`, `0` para ocultar).
+  - Banner de doble incentivo personalizable en `/r/:codigo` (*Beneficio para el invitado*).
+- **Automatización de Releases en GitHub:** workflow `.github/workflows/release.yml` que publica cada tag `v*` con sus notas de versión.
+
+## [1.1.0] - 2026-12-19
+
+### Agregado
+- **Mensaje de éxito desbloqueable por campaña:** editor visual/HTML en `/admin` para agregar enlaces de retiro de premio. En `/estado/:token` se muestra blureado y vacío hasta alcanzar la meta (el servidor nunca envía el contenido real antes de cumplir `referrals_count >= referral_goal`).
+- **Regla "Solo personas nuevas" entre campañas:** configurable por campaña (activada por defecto). Si alguien ya participó en una campaña anterior, puede anotarse igual en la nueva para participar, pero no suma punto al referente y ambos ven avisos transparentes.
+- **Tabla de participantes ordenable en `/admin`:** clic en *Participante*, *Clics* o *Referidos* (`↓` / `↑`), indicador `Previo · no sumó` y columna `ReferidoContadoComoNuevo` en CSV.
+- **Documentación pública:** guía completa en `docs/COMO-FUNCIONA.md`.
+
+## [1.0.0] - 2026-12-19
+
+### Agregado
+- Versión inicial de **Recomendador** sobre Cloudflare Workers + D1 + R2 + Hono.
+- Acortador propio `/r/:codigo` con Open Graph dinámico y conteo de clics únicos por IP.
+- Panel personal `/estado/:token` con botones de WhatsApp, Email (`mailto:`), Telegram, X, Facebook y Web Share API.
+- Panel de administrador `/admin` con sesión firmada HMAC-SHA256, editor WYSIWYG/HTML, subida de portadas a R2 y exportación CSV.
+- Reglas antifraude: email/WhatsApp únicos por campaña, bloqueo de autorregistro por cookie, control estricto por IP hasheada y soporte para Cloudflare Turnstile.
