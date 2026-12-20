@@ -94,6 +94,11 @@ apiAdmin.post('/campaigns', async (c) => {
   const expiresAt = body.expires_at && String(body.expires_at).trim() ? String(body.expires_at).trim() : null;
   const strictIp = body.strict_ip === 0 ? 0 : 1;
   const onlyNewReferrals = body.only_new_referrals === 0 ? 0 : 1;
+  const socialProofMin =
+    body.social_proof_min === undefined
+      ? 10
+      : Math.max(0, Math.min(100000, Number(body.social_proof_min) || 0));
+  const inviteeBenefit = (body.invitee_benefit || '').trim().slice(0, 240);
 
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
@@ -102,8 +107,8 @@ apiAdmin.post('/campaigns', async (c) => {
     `INSERT INTO campaigns (
       id, slug, title, subtitle, html_content, cover_image_url,
       share_subject, share_message, success_message, referral_goal, status, expires_at,
-      strict_ip, only_new_referrals, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      strict_ip, only_new_referrals, social_proof_min, invitee_benefit, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
     .bind(
       id,
@@ -120,6 +125,8 @@ apiAdmin.post('/campaigns', async (c) => {
       expiresAt,
       strictIp,
       onlyNewReferrals,
+      socialProofMin,
+      inviteeBenefit,
       now,
       now
     )
@@ -173,13 +180,18 @@ apiAdmin.put('/campaigns/:id', async (c) => {
   const strictIp = body.strict_ip === undefined ? current.strict_ip : body.strict_ip ? 1 : 0;
   const onlyNewReferrals =
     body.only_new_referrals === undefined ? current.only_new_referrals : body.only_new_referrals ? 1 : 0;
+  const socialProofMin =
+    body.social_proof_min === undefined
+      ? current.social_proof_min ?? 10
+      : Math.max(0, Math.min(100000, Number(body.social_proof_min) || 0));
+  const inviteeBenefit = (body.invitee_benefit ?? current.invitee_benefit ?? '').trim().slice(0, 240);
   const now = new Date().toISOString();
 
   await c.env.DB.prepare(
     `UPDATE campaigns SET
       slug = ?, title = ?, subtitle = ?, html_content = ?, cover_image_url = ?,
       share_subject = ?, share_message = ?, success_message = ?, referral_goal = ?, status = ?,
-      expires_at = ?, strict_ip = ?, only_new_referrals = ?, updated_at = ?
+      expires_at = ?, strict_ip = ?, only_new_referrals = ?, social_proof_min = ?, invitee_benefit = ?, updated_at = ?
     WHERE id = ?`
   )
     .bind(
@@ -196,6 +208,8 @@ apiAdmin.put('/campaigns/:id', async (c) => {
       expiresAt,
       strictIp,
       onlyNewReferrals,
+      socialProofMin,
+      inviteeBenefit,
       now,
       id
     )

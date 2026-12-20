@@ -26,6 +26,8 @@ export interface CampaignRow {
   expires_at: string | null;
   strict_ip: number;
   only_new_referrals: number;
+  social_proof_min: number;
+  invitee_benefit: string;
   created_at: string;
   updated_at: string;
 }

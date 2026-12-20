@@ -7,8 +7,8 @@
 ## 1. El flujo completo del usuario
 
 1. **Acceso a la campaña (`/c/:slug` o `/r/:codigo`):**
-   - Si el visitante llega directo (`/c/:slug`), ve la portada, la descripción de la campaña, la meta (ej. *"Meta: 5 personas nuevas"*) y el formulario de registro.
-   - Si llega desde el enlace corto de un amigo (`/r/:codigo`), el sistema registra un **clic único por IP** (ignorando bots de vista previa) y muestra el banner personalizado *"María te recomendó esta oportunidad"*.
+   - Si el visitante llega directo (`/c/:slug`), ve la portada, la descripción de la campaña, la meta (ej. *"Meta: 5 personas nuevas"*), un **contador regresivo en vivo** (si la campaña tiene fecha límite), un indicador de **prueba social** (*"🔥 Ya participan X personas"*, visible al superar el umbral configurado) y el formulario de registro.
+   - Si llega desde el enlace corto de un amigo (`/r/:codigo`), el sistema registra un **clic único por IP** (ignorando bots de vista previa) y muestra el banner personalizado de **doble incentivo** con el nombre de quien invitó y el beneficio para el invitado.
 2. **Registro en 10 segundos:**
    - El participante ingresa su nombre, correo electrónico y WhatsApp.
    - El sistema genera automáticamente su **enlace corto personal** (`/r/:codigo`) y su **panel privado de progreso** (`/estado/:token`).

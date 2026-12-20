@@ -272,6 +272,33 @@ export function renderAdminPage(authenticated: boolean): string {
               </div>
             </div>
 
+            <!-- FOMO y Prueba Social -->
+            <div class="grid grid-cols-1 gap-4 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200 sm:grid-cols-3">
+              <div class="sm:col-span-2">
+                <label class="block text-sm font-semibold text-slate-700">Beneficio para el invitado (banner en /r/:codigo)</label>
+                <input
+                  id="camp-invitee-benefit"
+                  type="text"
+                  maxlength="240"
+                  placeholder="Ej. Anotate gratis ahora y participá por el Pase VIP + tu propio link."
+                  class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                />
+                <p class="mt-1 text-xs text-slate-500">Se muestra junto al nombre de quien invitó. Si lo dejás vacío, usa un texto por defecto.</p>
+              </div>
+              <div>
+                <label class="block text-sm font-semibold text-slate-700">Prueba social desde</label>
+                <input
+                  id="camp-social-proof-min"
+                  type="number"
+                  min="0"
+                  max="100000"
+                  value="10"
+                  class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                />
+                <p class="mt-1 text-xs text-slate-500">Muestra "🔥 Ya participan X" al llegar a este número (<code>0</code> = oculto).</p>
+              </div>
+            </div>
+
             <div class="space-y-2.5">
               <label class="flex items-center gap-2.5 text-sm text-slate-700">
                 <input id="camp-only-new" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
@@ -795,6 +822,8 @@ export function renderAdminPage(authenticated: boolean): string {
           document.getElementById('camp-goal').value = camp.referral_goal || 3;
           document.getElementById('camp-status').value = camp.status || 'active';
           document.getElementById('camp-expires').value = camp.expires_at ? camp.expires_at.slice(0, 16) : '';
+          document.getElementById('camp-invitee-benefit').value = camp.invitee_benefit || '';
+          document.getElementById('camp-social-proof-min').value = camp.social_proof_min ?? 10;
           document.getElementById('camp-only-new').checked = camp.only_new_referrals !== 0;
           document.getElementById('camp-strict-ip').checked = camp.strict_ip !== 0;
         } else {
@@ -814,6 +843,8 @@ export function renderAdminPage(authenticated: boolean): string {
           document.getElementById('camp-goal').value = 5;
           document.getElementById('camp-status').value = 'active';
           document.getElementById('camp-expires').value = '';
+          document.getElementById('camp-invitee-benefit').value = '';
+          document.getElementById('camp-social-proof-min').value = 10;
           document.getElementById('camp-only-new').checked = true;
           document.getElementById('camp-strict-ip').checked = true;
         }
@@ -846,6 +877,8 @@ export function renderAdminPage(authenticated: boolean): string {
           referral_goal: Number(document.getElementById('camp-goal').value) || 3,
           status: document.getElementById('camp-status').value,
           expires_at: expiresVal ? new Date(expiresVal).toISOString() : null,
+          invitee_benefit: document.getElementById('camp-invitee-benefit').value.trim(),
+          social_proof_min: Math.max(0, Number(document.getElementById('camp-social-proof-min').value) || 0),
           only_new_referrals: document.getElementById('camp-only-new').checked ? 1 : 0,
           strict_ip: document.getElementById('camp-strict-ip').checked ? 1 : 0,
         };

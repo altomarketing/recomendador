@@ -109,12 +109,17 @@ publicRoutes.get('/c/:slug', async (c) => {
     );
   }
 
+  const countRow = await c.env.DB.prepare('SELECT COUNT(*) AS total FROM participants WHERE campaign_id = ?')
+    .bind(campaign.id)
+    .first<{ total: number }>();
+
   const origin = getOrigin(c.req.raw);
   return c.html(
     renderCampaignPage({
       campaign,
       origin,
       pageUrl: `${origin}/c/${campaign.slug}`,
+      participantsCount: Number(countRow?.total || 0),
       turnstileSiteKey: c.env.TURNSTILE_SITE_KEY,
     })
   );
@@ -176,6 +181,10 @@ publicRoutes.get('/r/:code', async (c) => {
     }
   }
 
+  const countRow = await c.env.DB.prepare('SELECT COUNT(*) AS total FROM participants WHERE campaign_id = ?')
+    .bind(campaign.id)
+    .first<{ total: number }>();
+
   const origin = getOrigin(c.req.raw);
   const firstName = participant.name.split(/\s+/)[0] || participant.name;
 
@@ -186,6 +195,7 @@ publicRoutes.get('/r/:code', async (c) => {
       pageUrl: `${origin}/r/${participant.short_code}`,
       refCode: participant.short_code,
       referrerName: firstName,
+      participantsCount: Number(countRow?.total || 0),
       turnstileSiteKey: c.env.TURNSTILE_SITE_KEY,
     })
   );

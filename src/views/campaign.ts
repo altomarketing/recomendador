@@ -8,14 +8,17 @@ export interface CampaignViewProps {
   pageUrl: string;
   refCode?: string;
   referrerName?: string;
+  participantsCount?: number;
   turnstileSiteKey?: string;
 }
 
 export function renderCampaignPage(props: CampaignViewProps): string {
-  const { campaign, origin, pageUrl, refCode, referrerName, turnstileSiteKey } = props;
+  const { campaign, origin, pageUrl, refCode, referrerName, participantsCount = 0, turnstileSiteKey } = props;
   const open = isCampaignOpen(campaign);
   const expired = isCampaignExpired(campaign);
   const coverAbsolute = resolveAbsoluteUrl(origin, campaign.cover_image_url);
+  const socialProofMin = campaign.social_proof_min ?? 10;
+  const showSocialProof = socialProofMin > 0 && participantsCount >= socialProofMin;
 
   const onlyNew = campaign.only_new_referrals !== 0;
   const goalUnit = onlyNew
@@ -37,10 +40,24 @@ export function renderCampaignPage(props: CampaignViewProps): string {
     : '';
 
   const expiresBadge = campaign.expires_at
-    ? `<span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-200">
-        Vigente hasta ${escapeHtml(new Date(campaign.expires_at).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' }))}
+    ? expired
+      ? `<span class="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-200">
+          ⏱️ Campaña finalizada
+        </span>`
+      : `<span id="countdown-badge" data-expires="${escapeHtml(campaign.expires_at)}" class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-200 tabular-nums">
+          ⏳ Vigente hasta ${escapeHtml(new Date(campaign.expires_at).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' }))}
+        </span>`
+    : '';
+
+  const socialProofBadge = showSocialProof
+    ? `<span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+        🔥 Ya ${participantsCount === 1 ? 'participa 1 persona' : `participan ${participantsCount} personas`}
       </span>`
     : '';
+
+  const inviteeCopy =
+    (campaign.invitee_benefit || '').trim() ||
+    `¡Anotate gratis ahora y desbloqueá tu propio premio recomendando a ${campaign.referral_goal} ${goalUnit}!`;
 
   const body = `
   <div class="mx-auto max-w-3xl px-4 py-8 sm:py-12">
@@ -49,7 +66,7 @@ export function renderCampaignPage(props: CampaignViewProps): string {
         ? `<div class="mb-5 flex items-center gap-3 rounded-2xl bg-indigo-600 px-5 py-3.5 text-white shadow-md shadow-indigo-200">
             <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20 text-lg">🎉</span>
             <p class="text-sm sm:text-base font-medium">
-              <strong>${escapeHtml(referrerName)}</strong> te recomendó esta oportunidad. ¡Anotate y sumá tus propios referidos!
+              <strong>${escapeHtml(referrerName)}</strong> te invitó a participar. ${escapeHtml(inviteeCopy)}
             </p>
           </div>`
         : ''
@@ -69,6 +86,7 @@ export function renderCampaignPage(props: CampaignViewProps): string {
           <span class="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200">
             🎯 Meta: ${campaign.referral_goal} ${goalUnit}
           </span>
+          ${socialProofBadge}
           ${expiresBadge}
         </div>
 
@@ -212,6 +230,36 @@ export function renderCampaignPage(props: CampaignViewProps): string {
 
   <script>
     (function () {
+      const countdownEl = document.getElementById('countdown-badge');
+      if (countdownEl && countdownEl.dataset.expires) {
+        const targetMs = Date.parse(countdownEl.dataset.expires);
+        if (!Number.isNaN(targetMs)) {
+          const pad = (n) => String(n).padStart(2, '0');
+          const tick = () => {
+            const diff = targetMs - Date.now();
+            if (diff <= 0) {
+              countdownEl.textContent = '⏱️ Campaña finalizada';
+              return false;
+            }
+            const totalSec = Math.floor(diff / 1000);
+            const days = Math.floor(totalSec / 86400);
+            const hours = Math.floor((totalSec % 86400) / 3600);
+            const mins = Math.floor((totalSec % 3600) / 60);
+            const secs = totalSec % 60;
+            const parts = days > 0
+              ? days + 'd ' + pad(hours) + 'h ' + pad(mins) + 'm ' + pad(secs) + 's'
+              : pad(hours) + 'h ' + pad(mins) + 'm ' + pad(secs) + 's';
+            countdownEl.textContent = '⏳ Termina en ' + parts;
+            return true;
+          };
+          if (tick()) {
+            const timer = setInterval(() => {
+              if (!tick()) clearInterval(timer);
+            }, 1000);
+          }
+        }
+      }
+
       const registerForm = document.getElementById('register-form');
       const errorBox = document.getElementById('form-error');
       const submitBtn = document.getElementById('submit-btn');

@@ -19,6 +19,7 @@
 ## Funcionalidades implementadas
 - **Mensaje de éxito desbloqueable (`campaigns.success_message`)**: editable en el Admin con links para retirar el premio. En `/estado/:token` se muestra blureado/vacío hasta alcanzar la meta (el servidor no envía el contenido real hasta cumplir `referrals_count >= referral_goal`).
 - **Solo personas nuevas entre campañas (`campaigns.only_new_referrals`)**: activado por defecto. Si alguien ya participó en una campaña anterior, puede anotarse en la nueva para participar, pero `referral_counted = 0` (no suma punto al referente) y aparece claramente indicado tanto al invitado como en la lista del referente.
+- **FOMO y Prueba Social (`0003_fomo_social_proof.sql`)**: contador regresivo en vivo en `/c/:slug` y `/r/:codigo`, badge dinámico *"🔥 Ya participan X personas"* configurable (`social_proof_min`, por defecto `10`, `0` = oculto) y texto personalizable de beneficio para el invitado (`invitee_benefit`).
 - **Tabla de participantes ordenable en `/admin`**: clic en **Participante**, **Clics** o **Referidos** para ordenar ascendente/descendente (`↓` / `↑`).
 
 ## Flujo de despliegue
