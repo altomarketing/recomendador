@@ -2,22 +2,26 @@
 
 Aplicación liviana para crear campañas virales de recomendación con acortador propio, seguimiento de referidos confirmados, botones directos de WhatsApp / Email (`mailto:`) / redes sociales y panel de administrador, diseñada para desplegarse directamente desde GitHub en **Cloudflare Workers + D1 + R2**.
 
+> 📖 **Documentación completa para usuarios y administradores:** [docs/COMO-FUNCIONA.md](docs/COMO-FUNCIONA.md)
+
 ## Características
 
 - **Sin base de datos externa ni login de usuarios**: usa **Cloudflare D1** (SQLite serverless embebido en Cloudflare) para campañas, participantes, clics únicos y referidos, y **Cloudflare R2** para imágenes de portada.
 - **Acortador propio con Open Graph dinámico (`/r/:codigo`)**: renderiza directamente la campaña con meta tags personalizados (`"Juan te recomienda: ..."` e imagen de portada) para que las vistas previas en WhatsApp, Facebook, X y Telegram se vean completas.
 - **Flujo viral sin envíos desde el servidor**: al registrarse (nombre, email y WhatsApp), cada participante obtiene su enlace corto, un mensaje prearmado editable y botones para enviar desde su propio **WhatsApp**, **cliente de Email (`mailto:`)**, **Telegram**, **X**, **Facebook**, **Copiar link** o **Compartir nativo en celulares** (Web Share API).
-- **Página personal de progreso (`/estado/:token`)**: cada participante puede consultar cuántos referidos confirmados lleva respecto a la meta (ej. `2 de 3`) o recuperar su enlace ingresando su email o WhatsApp.
+- **Página personal de progreso (`/estado/:token`)**: cada participante puede consultar cuántos referidos confirmados lleva respecto a la meta (ej. `2 de 5`) o recuperar su enlace ingresando su email o WhatsApp.
+- **Mensaje de éxito con desbloqueo automático**: configurable por campaña (editor visual o HTML con enlaces para retirar el premio). Mientras el participante no alcance la meta, ve una tarjeta blureada y vacía (el servidor nunca envía los enlaces en el HTML antes de cumplir el objetivo); al alcanzar la meta, se desbloquea automáticamente.
+- **Regla de "Solo personas nuevas" entre campañas**: configurable por campaña (activada por defecto). Si una persona ya participó en una campaña anterior, puede anotarse en la campaña nueva para participar y recomendar gente nueva, pero no vuelve a sumar punto al referente (y ambos ven un aviso transparente).
 - **Antifraude estricto**:
   - Solo cuentan como referidos los **registros confirmados** (no clics repetidos).
-  - Email y WhatsApp únicos por campaña.
+  - Email y WhatsApp únicos por campaña (y validación global de personas nuevas entre campañas).
   - Bloqueo de autorregistro desde el mismo navegador (cookie por campaña).
   - Control estricto por dirección IP hasheada por campaña (configurable por campaña en el admin).
   - Soporte integrado para **Cloudflare Turnstile** (CAPTCHA invisible gratuito).
 - **Panel de administrador (`/admin`)**:
   - Acceso con usuario y contraseña configurados como variables/secrets en Cloudflare (`ADMIN_USER` y `ADMIN_PASS`).
-  - Editor visual (WYSIWYG) + modo HTML puro, subida de portada a R2, plantilla de mensaje con variables (`{{nombre}}`, `{{link}}`, `{{titulo}}`, `{{meta}}`), fecha límite y estado activo/pausado.
-  - Tabla de participantes con relación *quién invitó a quién*, clics únicos, referidos, botón para marcar premios entregados, link directo al WhatsApp del participante y **exportación a CSV**.
+  - Editor visual (WYSIWYG) + modo HTML puro para el contenido de la campaña y para el **Mensaje de éxito**, subida de portada a R2, plantilla de mensaje con variables (`{{nombre}}`, `{{link}}`, `{{titulo}}`, `{{meta}}`), fecha límite y estado activo/pausado.
+  - Tabla de participantes ordenable por columnas (**Participante**, **Clics** y **Referidos**), con relación *quién invitó a quién*, indicador de referidos previos, botón para marcar premios entregados, link directo al WhatsApp del participante y **exportación a CSV**.
 
 ## Desarrollo local
 

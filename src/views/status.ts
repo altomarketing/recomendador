@@ -5,14 +5,16 @@ import { renderLayout } from './layout';
 export interface StatusViewProps {
   campaign: CampaignRow;
   participant: ParticipantRow;
-  referredFriends: Array<{ name: string; created_at: string }>;
+  referredFriends: Array<{ name: string; created_at: string; referral_counted: number }>;
   origin: string;
+  showPriorNotice?: boolean;
 }
 
 export function renderStatusPage(props: StatusViewProps): string {
-  const { campaign, participant, referredFriends, origin } = props;
+  const { campaign, participant, referredFriends, origin, showPriorNotice } = props;
   const shortUrl = `${origin}/r/${participant.short_code}`;
   const statusUrl = `${origin}/estado/${participant.status_token}`;
+  const onlyNew = campaign.only_new_referrals !== 0;
 
   const defaultMessage = renderShareTemplate(campaign.share_message, {
     nombre: participant.name,
@@ -37,6 +39,76 @@ export function renderStatusPage(props: StatusViewProps): string {
   const goalReached = count >= goal;
   const remaining = Math.max(0, goal - count);
 
+  const unitLabel = onlyNew
+    ? remaining === 1
+      ? 'persona nueva registrada'
+      : 'personas nuevas registradas'
+    : remaining === 1
+      ? 'persona registrada'
+      : 'personas registradas';
+
+  // Seguridad: el HTML real del mensaje de éxito SOLO se renderiza en el servidor si goalReached === true.
+  const successCardHtml = goalReached
+    ? (() => {
+        const rawSuccess = (campaign.success_message || '').trim();
+        const renderedSuccess = rawSuccess
+          ? renderShareTemplate(rawSuccess, {
+              nombre: escapeHtml(participant.name),
+              link: escapeHtml(shortUrl),
+              titulo: escapeHtml(campaign.title),
+              meta: goal,
+            })
+          : `<p><strong>¡Felicitaciones, ${escapeHtml(participant.name)}!</strong> Ya alcanzaste la meta de ${goal} ${onlyNew ? 'personas nuevas confirmadas' : 'referidos confirmados'}.</p>`;
+
+        return `<div class="mt-6 rounded-2xl border-2 border-emerald-300 bg-emerald-50/80 p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-xs font-bold text-white">
+              🔓 ¡Premio desbloqueado!
+            </span>
+            <span class="text-xs font-semibold text-emerald-700">Mensaje de éxito</span>
+          </div>
+          <div class="campaign-html text-sm text-slate-800">
+            ${renderedSuccess}
+          </div>
+        </div>`;
+      })()
+    : `<div class="relative mt-6 overflow-hidden rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-5">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-200/80 px-3 py-1 text-xs font-bold text-slate-600">
+            🔒 Mensaje de éxito bloqueado
+          </span>
+          <span class="text-xs font-semibold text-indigo-600">Se desbloquea con ${goal} ${onlyNew ? 'personas nuevas' : 'referidos'}</span>
+        </div>
+
+        <div class="pointer-events-none select-none space-y-2.5 opacity-40 blur-[6px]" aria-hidden="true">
+          <div class="h-4 w-3/4 rounded-md bg-slate-400"></div>
+          <div class="h-3 w-full rounded-md bg-slate-300"></div>
+          <div class="h-3 w-5/6 rounded-md bg-slate-300"></div>
+          <div class="flex gap-2 pt-2">
+            <div class="h-9 w-44 rounded-xl bg-emerald-400"></div>
+            <div class="h-9 w-36 rounded-xl bg-slate-300"></div>
+          </div>
+        </div>
+
+        <div class="absolute inset-0 flex flex-col items-center justify-center bg-white/60 p-4 text-center backdrop-blur-[2px]">
+          <div class="flex h-10 w-10 items-center justify-center rounded-full bg-white text-lg shadow-sm ring-1 ring-slate-200">
+            🔒
+          </div>
+          <p class="mt-2 text-sm font-bold text-slate-900">
+            Acá vas a ver tu premio y el enlace para retirarlo
+          </p>
+          <p class="mt-0.5 text-xs text-slate-600">
+            Te ${remaining === 1 ? 'falta solo' : 'faltan'} <strong>${remaining}</strong> ${unitLabel} para desbloquear este mensaje.
+          </p>
+        </div>
+      </div>`;
+
+  const priorBannerHtml = showPriorNotice
+    ? `<div class="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs sm:text-sm text-amber-900">
+        <strong>¡Ya estás anotado en esta campaña!</strong> Como ya habías participado en una campaña anterior, tu registro no le sumó punto a quien te envió el link, pero ya podés usar tu enlace de abajo para recomendar a <strong>personas nuevas</strong> y ganar tu premio.
+      </div>`
+    : '';
+
   const friendsHtml =
     referredFriends.length > 0
       ? `<ul class="mt-3 divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-slate-50/60">
@@ -47,14 +119,22 @@ export function renderStatusPage(props: StatusViewProps): string {
                 day: '2-digit',
                 month: 'short',
               });
-              return `<li class="flex items-center justify-between px-4 py-2.5 text-sm">
-                <span class="font-medium text-slate-800">✅ ${escapeHtml(firstName)}</span>
+              const counted = f.referral_counted !== 0;
+              return `<li class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-medium ${counted ? 'text-slate-800' : 'text-slate-600'}">${counted ? '✅' : '⚠️'} ${escapeHtml(firstName)}</span>
+                  ${
+                    counted
+                      ? ''
+                      : '<span class="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-200">Ya participó en otra campaña · no suma</span>'
+                  }
+                </div>
                 <span class="text-xs text-slate-500">${escapeHtml(dateStr)}</span>
               </li>`;
             })
             .join('')}
         </ul>`
-      : `<p class="mt-2 text-sm text-slate-500">Todavía nadie se anotó con tu link. ¡Compartilo ahora para empezar a sumar!</p>`;
+      : `<p class="mt-2 text-sm text-slate-500">Todavía nadie se anotó con tu link. ¡Compartilo ahora con personas nuevas para empezar a sumar!</p>`;
 
   const body = `
   <div class="mx-auto max-w-2xl px-4 py-8 sm:py-12">
@@ -64,6 +144,8 @@ export function renderStatusPage(props: StatusViewProps): string {
       </a>
       <span class="text-xs font-medium text-slate-400">Tu panel personal</span>
     </div>
+
+    ${priorBannerHtml}
 
     <div class="rounded-3xl bg-white p-6 sm:p-9 shadow-sm ring-1 ring-slate-200">
       <div class="flex flex-wrap items-start justify-between gap-3">
@@ -111,11 +193,22 @@ export function renderStatusPage(props: StatusViewProps): string {
         <p class="mt-3 text-sm font-medium ${goalReached ? 'text-emerald-700' : 'text-slate-600'}">
           ${
             goalReached
-              ? '¡Felicitaciones! Ya cumpliste el objetivo de referidos confirmados. Podés seguir compartiendo si querés.'
-              : `Te ${remaining === 1 ? 'falta' : 'faltan'} <strong>${remaining}</strong> ${remaining === 1 ? 'persona registrada' : 'personas registradas'} más para alcanzar la meta.`
+              ? '¡Objetivo cumplido! Ya desbloqueaste el mensaje con las instrucciones abajo.'
+              : `Te ${remaining === 1 ? 'falta' : 'faltan'} <strong>${remaining}</strong> ${unitLabel} más para alcanzar la meta.`
           }
         </p>
       </div>
+
+      <!-- Mensaje de éxito (desbloqueado o blureado) -->
+      ${successCardHtml}
+
+      ${
+        onlyNew
+          ? `<div class="mt-6 rounded-2xl bg-indigo-50/70 px-4 py-3 text-xs text-indigo-900 ring-1 ring-indigo-100">
+              <strong>💡 Importante:</strong> Para que sumen a tu meta, recomendá a <strong>personas nuevas</strong> que todavía no hayan participado en campañas anteriores.
+            </div>`
+          : ''
+      }
 
       <!-- Link corto -->
       <div class="mt-6">

@@ -87,11 +87,13 @@ apiAdmin.post('/campaigns', async (c) => {
   const shareSubject = (body.share_subject || '').trim() || `{{nombre}} te recomienda: ${title}`;
   const shareMessage =
     (body.share_message || '').trim() ||
-    `¡Hola! Soy {{nombre}} y te recomiendo esto: ${title}. Anotate desde mi link: {{link}}`;
+    `¡Hola! Soy {{nombre}} y te recomiendo sumarte a: ${title}. Si todavía no participaste antes, anotate desde mi link: {{link}}`;
+  const successMessage = (body.success_message || '').trim();
   const referralGoal = Math.max(1, Math.min(1000, Number(body.referral_goal) || 3));
   const status = body.status === 'paused' ? 'paused' : 'active';
   const expiresAt = body.expires_at && String(body.expires_at).trim() ? String(body.expires_at).trim() : null;
   const strictIp = body.strict_ip === 0 ? 0 : 1;
+  const onlyNewReferrals = body.only_new_referrals === 0 ? 0 : 1;
 
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
@@ -99,9 +101,9 @@ apiAdmin.post('/campaigns', async (c) => {
   await c.env.DB.prepare(
     `INSERT INTO campaigns (
       id, slug, title, subtitle, html_content, cover_image_url,
-      share_subject, share_message, referral_goal, status, expires_at,
-      strict_ip, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      share_subject, share_message, success_message, referral_goal, status, expires_at,
+      strict_ip, only_new_referrals, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
     .bind(
       id,
@@ -112,10 +114,12 @@ apiAdmin.post('/campaigns', async (c) => {
       coverImageUrl,
       shareSubject,
       shareMessage,
+      successMessage,
       referralGoal,
       status,
       expiresAt,
       strictIp,
+      onlyNewReferrals,
       now,
       now
     )
@@ -157,6 +161,7 @@ apiAdmin.put('/campaigns/:id', async (c) => {
   const coverImageUrl = (body.cover_image_url ?? current.cover_image_url).trim();
   const shareSubject = (body.share_subject ?? current.share_subject).trim();
   const shareMessage = (body.share_message ?? current.share_message).trim();
+  const successMessage = (body.success_message ?? current.success_message ?? '').trim();
   const referralGoal = Math.max(1, Math.min(1000, Number(body.referral_goal ?? current.referral_goal) || 3));
   const status = body.status === 'paused' ? 'paused' : 'active';
   const expiresAt =
@@ -166,13 +171,15 @@ apiAdmin.put('/campaigns/:id', async (c) => {
         ? String(body.expires_at).trim()
         : null;
   const strictIp = body.strict_ip === undefined ? current.strict_ip : body.strict_ip ? 1 : 0;
+  const onlyNewReferrals =
+    body.only_new_referrals === undefined ? current.only_new_referrals : body.only_new_referrals ? 1 : 0;
   const now = new Date().toISOString();
 
   await c.env.DB.prepare(
     `UPDATE campaigns SET
       slug = ?, title = ?, subtitle = ?, html_content = ?, cover_image_url = ?,
-      share_subject = ?, share_message = ?, referral_goal = ?, status = ?,
-      expires_at = ?, strict_ip = ?, updated_at = ?
+      share_subject = ?, share_message = ?, success_message = ?, referral_goal = ?, status = ?,
+      expires_at = ?, strict_ip = ?, only_new_referrals = ?, updated_at = ?
     WHERE id = ?`
   )
     .bind(
@@ -183,10 +190,12 @@ apiAdmin.put('/campaigns/:id', async (c) => {
       coverImageUrl,
       shareSubject,
       shareMessage,
+      successMessage,
       referralGoal,
       status,
       expiresAt,
       strictIp,
+      onlyNewReferrals,
       now,
       id
     )
@@ -210,7 +219,7 @@ apiAdmin.get('/campaigns/:id/participants', async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT
       p.id, p.name, p.email, p.whatsapp, p.short_code, p.status_token,
-      p.referred_by_id, p.clicks_count, p.referrals_count,
+      p.referred_by_id, p.referral_counted, p.clicks_count, p.referrals_count,
       p.prize_delivered, p.prize_delivered_at, p.created_at,
       r.name AS referrer_name, r.short_code AS referrer_short_code
     FROM participants p
@@ -245,9 +254,11 @@ apiAdmin.patch('/participants/:id/prize', async (c) => {
 
 apiAdmin.delete('/participants/:id', async (c) => {
   const id = c.req.param('id');
-  const participant = await c.env.DB.prepare('SELECT id, referred_by_id FROM participants WHERE id = ?')
+  const participant = await c.env.DB.prepare(
+    'SELECT id, referred_by_id, referral_counted FROM participants WHERE id = ?'
+  )
     .bind(id)
-    .first<{ id: string; referred_by_id: string | null }>();
+    .first<{ id: string; referred_by_id: string | null; referral_counted: number }>();
 
   if (!participant) return c.json({ error: 'Participante no encontrado.' }, 404);
 
@@ -255,7 +266,7 @@ apiAdmin.delete('/participants/:id', async (c) => {
     c.env.DB.prepare('DELETE FROM participants WHERE id = ?').bind(id),
   ];
 
-  if (participant.referred_by_id) {
+  if (participant.referred_by_id && participant.referral_counted !== 0) {
     stmts.push(
       c.env.DB.prepare(
         'UPDATE participants SET referrals_count = MAX(0, referrals_count - 1) WHERE id = ?'
@@ -275,7 +286,7 @@ apiAdmin.get('/campaigns/:id/export.csv', async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT
       p.name, p.email, p.whatsapp, p.short_code,
-      p.clicks_count, p.referrals_count, p.prize_delivered, p.prize_delivered_at, p.created_at,
+      p.clicks_count, p.referrals_count, p.referral_counted, p.prize_delivered, p.prize_delivered_at, p.created_at,
       r.name AS referrer_name, r.email AS referrer_email
     FROM participants p
     LEFT JOIN participants r ON p.referred_by_id = r.id
@@ -297,6 +308,7 @@ apiAdmin.get('/campaigns/:id/export.csv', async (c) => {
     'FechaEntregaPremio',
     'InvitadoPorNombre',
     'InvitadoPorEmail',
+    'ReferidoContadoComoNuevo',
     'FechaRegistro',
   ];
 
@@ -312,6 +324,7 @@ apiAdmin.get('/campaigns/:id/export.csv', async (c) => {
     toCsvCell(row.prize_delivered_at || ''),
     toCsvCell(row.referrer_name || ''),
     toCsvCell(row.referrer_email || ''),
+    toCsvCell(row.referrer_name ? (Number(row.referral_counted) === 0 ? 'NO (Ya participo antes)' : 'SI') : '-'),
     toCsvCell(row.created_at),
   ]);
 

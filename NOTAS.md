@@ -1,0 +1,29 @@
+# Notas del Proyecto — Recomendador
+
+## Dominio principal (Producción)
+- **URL principal:** https://en-radionube.com
+- **Panel de administrador:** https://en-radionube.com/admin
+- **Acortador de referidos:** `https://en-radionube.com/r/:codigo`
+- **Campañas públicas:** `https://en-radionube.com/c/:slug`
+- **Estado de participante:** `https://en-radionube.com/estado/:token`
+- **URL auxiliar de Cloudflare Workers:** https://recomendador.altomarketing.workers.dev
+
+> Verificado con HTTPS activo, HTTP `200` en `/` y `/admin`, sin errores de consola ni de red.
+
+## Infraestructura en Cloudflare
+- **Worker:** `recomendador`
+- **Base de datos D1:** `recomendador-db` (binding `DB`)
+- **Bucket R2:** `recomendador-media` (binding `MEDIA`)
+- **Repositorio GitHub:** https://github.com/altomarketing/recomendador (rama `main`)
+
+## Funcionalidades implementadas
+- **Mensaje de éxito desbloqueable (`campaigns.success_message`)**: editable en el Admin con links para retirar el premio. En `/estado/:token` se muestra blureado/vacío hasta alcanzar la meta (el servidor no envía el contenido real hasta cumplir `referrals_count >= referral_goal`).
+- **Solo personas nuevas entre campañas (`campaigns.only_new_referrals`)**: activado por defecto. Si alguien ya participó en una campaña anterior, puede anotarse en la nueva para participar, pero `referral_counted = 0` (no suma punto al referente) y aparece claramente indicado tanto al invitado como en la lista del referente.
+- **Tabla de participantes ordenable en `/admin`**: clic en **Participante**, **Clics** o **Referidos** para ordenar ascendente/descendente (`↓` / `↑`).
+
+## Flujo de despliegue
+- **Local:** `npm run dev` (`http://localhost:8787`), credenciales de prueba en `.dev.vars` (ignorado por Git).
+- **Verificación de tipos:** `npm run typecheck`
+- **Migraciones D1 remotas:** `npm run db:migrate:remote`
+- **Despliegue a producción:** `git push origin main` (Cloudflare Worker Builds) o `npm run deploy` (Wrangler CLI usando `.cloudflare.env`, ignorado por Git).
+- **Secrets de producción:** configurados únicamente en Cloudflare Secrets (`ADMIN_USER`, `ADMIN_PASS`, `SESSION_SECRET`, `IP_HASH_SALT`), nunca en el repositorio.

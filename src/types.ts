@@ -20,10 +20,12 @@ export interface CampaignRow {
   cover_image_url: string;
   share_subject: string;
   share_message: string;
+  success_message: string;
   referral_goal: number;
   status: 'active' | 'paused';
   expires_at: string | null;
   strict_ip: number;
+  only_new_referrals: number;
   created_at: string;
   updated_at: string;
 }
@@ -39,6 +41,7 @@ export interface ParticipantRow {
   short_code: string;
   status_token: string;
   referred_by_id: string | null;
+  referral_counted: number;
   ip_hash: string;
   clicks_count: number;
   referrals_count: number;

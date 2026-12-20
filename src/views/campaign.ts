@@ -17,11 +17,20 @@ export function renderCampaignPage(props: CampaignViewProps): string {
   const expired = isCampaignExpired(campaign);
   const coverAbsolute = resolveAbsoluteUrl(origin, campaign.cover_image_url);
 
+  const onlyNew = campaign.only_new_referrals !== 0;
+  const goalUnit = onlyNew
+    ? campaign.referral_goal === 1
+      ? 'persona nueva'
+      : 'personas nuevas'
+    : campaign.referral_goal === 1
+      ? 'referido'
+      : 'referidos';
+
   const ogTitle = referrerName
     ? `${referrerName} te recomienda: ${campaign.title}`
     : campaign.title;
   const ogDescription =
-    campaign.subtitle || `Anotate y recomendá a ${campaign.referral_goal} personas para participar.`;
+    campaign.subtitle || `Anotate y recomendá a ${campaign.referral_goal} ${goalUnit} para participar.`;
 
   const turnstileHead = turnstileSiteKey
     ? '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>'
@@ -58,7 +67,7 @@ export function renderCampaignPage(props: CampaignViewProps): string {
       <div class="p-6 sm:p-10">
         <div class="flex flex-wrap items-center gap-2 mb-4">
           <span class="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200">
-            🎯 Meta: ${campaign.referral_goal} ${campaign.referral_goal === 1 ? 'referido' : 'referidos'}
+            🎯 Meta: ${campaign.referral_goal} ${goalUnit}
           </span>
           ${expiresBadge}
         </div>

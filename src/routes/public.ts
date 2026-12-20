@@ -12,12 +12,17 @@ const BOT_UA_REGEX =
 
 publicRoutes.get('/', async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT id, slug, title, subtitle, cover_image_url, referral_goal, expires_at
+    `SELECT id, slug, title, subtitle, cover_image_url, referral_goal, only_new_referrals, expires_at
      FROM campaigns
      WHERE status = 'active'
      ORDER BY created_at DESC
      LIMIT 20`
-  ).all<Pick<CampaignRow, 'id' | 'slug' | 'title' | 'subtitle' | 'cover_image_url' | 'referral_goal' | 'expires_at'>>();
+  ).all<
+    Pick<
+      CampaignRow,
+      'id' | 'slug' | 'title' | 'subtitle' | 'cover_image_url' | 'referral_goal' | 'only_new_referrals' | 'expires_at'
+    >
+  >();
 
   const campaigns = results || [];
   const cards = campaigns.length
@@ -34,7 +39,15 @@ publicRoutes.get('/', async (c) => {
             }
             <div class="p-5">
               <span class="inline-block rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
-                Meta: ${camp.referral_goal} ${camp.referral_goal === 1 ? 'referido' : 'referidos'}
+                Meta: ${camp.referral_goal} ${
+                  camp.only_new_referrals !== 0
+                    ? camp.referral_goal === 1
+                      ? 'persona nueva'
+                      : 'personas nuevas'
+                    : camp.referral_goal === 1
+                      ? 'referido'
+                      : 'referidos'
+                }
               </span>
               <h2 class="mt-2 text-lg font-bold text-slate-900 group-hover:text-indigo-600 transition">
                 ${escapeHtml(camp.title)}
@@ -205,10 +218,10 @@ publicRoutes.get('/estado/:token', async (c) => {
   if (!campaign) return c.notFound();
 
   const { results } = await c.env.DB.prepare(
-    'SELECT name, created_at FROM participants WHERE referred_by_id = ? ORDER BY created_at DESC LIMIT 100'
+    'SELECT name, created_at, referral_counted FROM participants WHERE referred_by_id = ? ORDER BY created_at DESC LIMIT 100'
   )
     .bind(participant.id)
-    .all<{ name: string; created_at: string }>();
+    .all<{ name: string; created_at: string; referral_counted: number }>();
 
   return c.html(
     renderStatusPage({
@@ -216,6 +229,7 @@ publicRoutes.get('/estado/:token', async (c) => {
       participant,
       referredFriends: results || [],
       origin: getOrigin(c.req.raw),
+      showPriorNotice: c.req.query('prev') === '1',
     })
   );
 });

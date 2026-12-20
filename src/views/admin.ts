@@ -96,10 +96,22 @@ export function renderAdminPage(authenticated: boolean): string {
             <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
               <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
                 <tr>
-                  <th class="px-4 py-3">Participante</th>
+                  <th class="px-4 py-3">
+                    <button type="button" data-sort="name" class="sort-col inline-flex items-center gap-1 uppercase hover:text-slate-900">
+                      Participante <span class="sort-ind">↕</span>
+                    </button>
+                  </th>
                   <th class="px-4 py-3">Invitado por</th>
-                  <th class="px-4 py-3 text-center">Clics</th>
-                  <th class="px-4 py-3 text-center">Referidos</th>
+                  <th class="px-4 py-3 text-center">
+                    <button type="button" data-sort="clicks" class="sort-col inline-flex items-center gap-1 uppercase hover:text-slate-900">
+                      Clics <span class="sort-ind">↕</span>
+                    </button>
+                  </th>
+                  <th class="px-4 py-3 text-center">
+                    <button type="button" data-sort="referrals_count" class="sort-col inline-flex items-center gap-1 uppercase text-indigo-600 hover:text-indigo-700">
+                      Referidos <span class="sort-ind">↓</span>
+                    </button>
+                  </th>
                   <th class="px-4 py-3 text-center">Premio</th>
                   <th class="px-4 py-3 text-right">Acciones</th>
                 </tr>
@@ -203,6 +215,44 @@ export function renderAdminPage(authenticated: boolean): string {
               </div>
             </div>
 
+            <!-- Mensaje de éxito (visible solo al alcanzar la meta) -->
+            <div class="rounded-2xl bg-emerald-50/50 p-4 ring-1 ring-emerald-200/80">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <div>
+                  <label class="block text-sm font-bold text-slate-800">Mensaje de éxito (visible solo al alcanzar la meta)</label>
+                  <p class="text-xs text-slate-500">Agregá acá los enlaces para retirar el premio. Mientras el cliente no llegue a la meta, verá esta tarjeta blureada y vacía.</p>
+                </div>
+                <div class="inline-flex rounded-lg bg-white p-0.5 text-xs font-semibold ring-1 ring-slate-200">
+                  <button type="button" id="succ-mode-visual" class="rounded-md bg-emerald-600 px-3 py-1 text-white shadow-sm">Editor visual</button>
+                  <button type="button" id="succ-mode-html" class="rounded-md px-3 py-1 text-slate-600">HTML puro</button>
+                </div>
+              </div>
+
+              <div id="succ-visual-wrap" class="overflow-hidden rounded-xl border border-slate-300 bg-white">
+                <div class="flex flex-wrap gap-1 border-b border-slate-200 bg-slate-50 px-2.5 py-2">
+                  <button type="button" data-cmd="bold" class="succ-rte-btn rounded px-2.5 py-1 text-xs font-bold hover:bg-slate-200">B</button>
+                  <button type="button" data-cmd="italic" class="succ-rte-btn rounded px-2.5 py-1 text-xs italic hover:bg-slate-200">I</button>
+                  <button type="button" data-cmd="insertUnorderedList" class="succ-rte-btn rounded px-2.5 py-1 text-xs hover:bg-slate-200">• Lista</button>
+                  <button type="button" id="succ-rte-link" class="rounded px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">🔗 Link de retiro</button>
+                </div>
+                <div
+                  id="succ-wysiwyg"
+                  contenteditable="true"
+                  data-placeholder="Ej. ¡Felicitaciones {{nombre}}! Retirá tu premio acá: https://..."
+                  class="wysiwyg-editor campaign-html p-4 text-sm"
+                  style="min-height: 120px;"
+                ></div>
+              </div>
+
+              <textarea
+                id="succ-raw-html"
+                rows="6"
+                class="hidden mt-1 block w-full rounded-xl border border-slate-300 bg-slate-900 p-4 font-mono text-xs text-emerald-300 focus:border-indigo-500 focus:outline-none"
+                placeholder="<p>¡Felicitaciones {{nombre}}! Retirá tu premio acá: <a href='https://...'>Retirar premio</a></p>"
+              ></textarea>
+              <p class="mt-1.5 text-xs text-slate-500">Variables disponibles: <code class="rounded bg-white px-1 ring-1 ring-slate-200">{{nombre}}</code>, <code class="rounded bg-white px-1 ring-1 ring-slate-200">{{titulo}}</code>, <code class="rounded bg-white px-1 ring-1 ring-slate-200">{{meta}}</code></p>
+            </div>
+
             <!-- Configuración -->
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div>
@@ -222,10 +272,17 @@ export function renderAdminPage(authenticated: boolean): string {
               </div>
             </div>
 
-            <label class="flex items-center gap-2.5 text-sm text-slate-700">
-              <input id="camp-strict-ip" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
-              <span><strong>Control estricto por IP:</strong> rechazar más de un registro desde la misma dirección IP en esta campaña</span>
-            </label>
+            <div class="space-y-2.5">
+              <label class="flex items-center gap-2.5 text-sm text-slate-700">
+                <input id="camp-only-new" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                <span><strong>Solo personas nuevas:</strong> solo suman punto los referidos que nunca hayan participado en campañas anteriores</span>
+              </label>
+
+              <label class="flex items-center gap-2.5 text-sm text-slate-700">
+                <input id="camp-strict-ip" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                <span><strong>Control estricto por IP:</strong> rechazar más de un registro desde la misma dirección IP en esta campaña</span>
+              </label>
+            </div>
 
             <div id="editor-error" class="hidden rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700 ring-1 ring-rose-200"></div>
 
@@ -249,7 +306,10 @@ export function renderAdminPage(authenticated: boolean): string {
       let currentCampaign = null;
       let participants = [];
       let currentFilter = 'all';
+      let sortCol = 'referrals_count';
+      let sortDir = 'desc';
       let editorMode = 'visual';
+      let succEditorMode = 'visual';
 
       const loginView = document.getElementById('login-view');
       const appView = document.getElementById('app-view');
@@ -260,6 +320,10 @@ export function renderAdminPage(authenticated: boolean): string {
       const wysiwyg = document.getElementById('wysiwyg');
       const rawHtml = document.getElementById('raw-html');
       const visualWrap = document.getElementById('visual-wrap');
+
+      const succWysiwyg = document.getElementById('succ-wysiwyg');
+      const succRawHtml = document.getElementById('succ-raw-html');
+      const succVisualWrap = document.getElementById('succ-visual-wrap');
 
       function esc(s) {
         return String(s ?? '')
@@ -459,16 +523,25 @@ export function renderAdminPage(authenticated: boolean): string {
         const q = document.getElementById('part-search').value.trim().toLowerCase();
         const goal = currentCampaign.referral_goal;
 
-        const filtered = participants.filter((p) => {
-          if (currentFilter === 'winners' && p.referrals_count < goal) return false;
-          if (currentFilter === 'pending' && (p.referrals_count < goal || p.prize_delivered)) return false;
-          if (currentFilter === 'delivered' && !p.prize_delivered) return false;
-          if (q) {
-            const hay = [p.name, p.email, p.whatsapp, p.short_code, p.referrer_name || ''].join(' ').toLowerCase();
-            if (!hay.includes(q)) return false;
-          }
-          return true;
-        });
+        const filtered = participants
+          .filter((p) => {
+            if (currentFilter === 'winners' && p.referrals_count < goal) return false;
+            if (currentFilter === 'pending' && (p.referrals_count < goal || p.prize_delivered)) return false;
+            if (currentFilter === 'delivered' && !p.prize_delivered) return false;
+            if (q) {
+              const hay = [p.name, p.email, p.whatsapp, p.short_code, p.referrer_name || ''].join(' ').toLowerCase();
+              if (!hay.includes(q)) return false;
+            }
+            return true;
+          })
+          .sort((a, b) => {
+            const mult = sortDir === 'asc' ? 1 : -1;
+            if (sortCol === 'name') return String(a.name || '').localeCompare(String(b.name || '')) * mult;
+            if (sortCol === 'clicks') {
+              return (Number(a.clicks_count) - Number(b.clicks_count)) * mult || (Number(b.referrals_count) - Number(a.referrals_count));
+            }
+            return (Number(a.referrals_count) - Number(b.referrals_count)) * mult || (Number(b.clicks_count) - Number(a.clicks_count));
+          });
 
         const tbody = document.getElementById('participants-tbody');
         if (!filtered.length) {
@@ -491,7 +564,9 @@ export function renderAdminPage(authenticated: boolean): string {
               <td class="px-4 py-3 text-xs">
                 \${
                   p.referrer_name
-                    ? \`<span class="font-semibold text-slate-800">\${esc(p.referrer_name)}</span><div class="font-mono text-slate-400">/r/\${esc(p.referrer_short_code)}</div>\`
+                    ? \`<span class="font-semibold text-slate-800">\${esc(p.referrer_name)}</span>
+                       <div class="font-mono text-slate-400">/r/\${esc(p.referrer_short_code)}</div>
+                       \${p.referral_counted === 0 ? '<span class="mt-0.5 inline-block rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-amber-200">Previo · no sumó</span>' : ''}\`
                     : '<span class="text-slate-400">Directo</span>'
                 }
               </td>
@@ -551,6 +626,65 @@ export function renderAdminPage(authenticated: boolean): string {
           updateFilterButtons();
           renderParticipants();
         });
+      });
+
+      function updateSortIndicators() {
+        document.querySelectorAll('.sort-col').forEach((btn) => {
+          const active = btn.dataset.sort === sortCol;
+          btn.classList.toggle('text-indigo-600', active);
+          const ind = btn.querySelector('.sort-ind');
+          if (ind) ind.textContent = active ? (sortDir === 'desc' ? '↓' : '↑') : '↕';
+        });
+      }
+
+      document.querySelectorAll('.sort-col').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const col = btn.dataset.sort;
+          if (sortCol === col) {
+            sortDir = sortDir === 'desc' ? 'asc' : 'desc';
+          } else {
+            sortCol = col;
+            sortDir = col === 'name' ? 'asc' : 'desc';
+          }
+          updateSortIndicators();
+          renderParticipants();
+        });
+      });
+
+      function setSuccEditorMode(mode) {
+        if (mode === succEditorMode) return;
+        if (mode === 'html') {
+          succRawHtml.value = succWysiwyg.innerHTML;
+          succVisualWrap.classList.add('hidden');
+          succRawHtml.classList.remove('hidden');
+          document.getElementById('succ-mode-html').className = 'rounded-md bg-emerald-600 px-3 py-1 text-white shadow-sm';
+          document.getElementById('succ-mode-visual').className = 'rounded-md px-3 py-1 text-slate-600';
+        } else {
+          succWysiwyg.innerHTML = succRawHtml.value;
+          succRawHtml.classList.add('hidden');
+          succVisualWrap.classList.remove('hidden');
+          document.getElementById('succ-mode-visual').className = 'rounded-md bg-emerald-600 px-3 py-1 text-white shadow-sm';
+          document.getElementById('succ-mode-html').className = 'rounded-md px-3 py-1 text-slate-600';
+        }
+        succEditorMode = mode;
+      }
+
+      document.getElementById('succ-mode-visual').addEventListener('click', () => setSuccEditorMode('visual'));
+      document.getElementById('succ-mode-html').addEventListener('click', () => setSuccEditorMode('html'));
+
+      document.querySelectorAll('.succ-rte-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          succWysiwyg.focus();
+          document.execCommand(btn.dataset.cmd, false);
+        });
+      });
+
+      document.getElementById('succ-rte-link').addEventListener('click', () => {
+        const url = prompt('Ingresá la URL para retirar el premio (https://...)');
+        if (url) {
+          succWysiwyg.focus();
+          document.execCommand('createLink', false, url);
+        }
       });
 
       // EDITOR
@@ -642,6 +776,7 @@ export function renderAdminPage(authenticated: boolean): string {
       function openEditor(camp) {
         document.getElementById('editor-error').classList.add('hidden');
         setEditorMode('visual');
+        setSuccEditorMode('visual');
 
         if (camp) {
           document.getElementById('editor-heading').textContent = 'Editar campaña';
@@ -655,9 +790,12 @@ export function renderAdminPage(authenticated: boolean): string {
           rawHtml.value = camp.html_content || '';
           document.getElementById('camp-share-subject').value = camp.share_subject || '';
           document.getElementById('camp-share-message').value = camp.share_message || '';
+          succWysiwyg.innerHTML = camp.success_message || '';
+          succRawHtml.value = camp.success_message || '';
           document.getElementById('camp-goal').value = camp.referral_goal || 3;
           document.getElementById('camp-status').value = camp.status || 'active';
           document.getElementById('camp-expires').value = camp.expires_at ? camp.expires_at.slice(0, 16) : '';
+          document.getElementById('camp-only-new').checked = camp.only_new_referrals !== 0;
           document.getElementById('camp-strict-ip').checked = camp.strict_ip !== 0;
         } else {
           document.getElementById('editor-heading').textContent = 'Nueva campaña';
@@ -670,10 +808,13 @@ export function renderAdminPage(authenticated: boolean): string {
           wysiwyg.innerHTML = '<h2>¡Sumate y recomendá!</h2><p>Contá acá de qué se trata la campaña y qué ganan las personas que recomienden a sus amigos.</p>';
           rawHtml.value = wysiwyg.innerHTML;
           document.getElementById('camp-share-subject').value = '{{nombre}} te recomienda: {{titulo}}';
-          document.getElementById('camp-share-message').value = '¡Hola! Soy {{nombre}} y te recomiendo esto: {{titulo}}. Anotate desde mi link: {{link}}';
-          document.getElementById('camp-goal').value = 3;
+          document.getElementById('camp-share-message').value = '¡Hola! Soy {{nombre}} y te recomiendo sumarte a {{titulo}}. Si todavía no participaste antes, anotate desde mi link: {{link}}';
+          succWysiwyg.innerHTML = '<p><strong>¡Felicitaciones, {{nombre}}!</strong> Ya cumpliste la meta de {{meta}} personas nuevas confirmadas.</p><p>Retirá tu premio directamente desde este enlace: <a href="https://en-radionube.com" target="_blank">Retirar mi premio</a></p>';
+          succRawHtml.value = succWysiwyg.innerHTML;
+          document.getElementById('camp-goal').value = 5;
           document.getElementById('camp-status').value = 'active';
           document.getElementById('camp-expires').value = '';
+          document.getElementById('camp-only-new').checked = true;
           document.getElementById('camp-strict-ip').checked = true;
         }
         showSection('editor');
@@ -689,6 +830,7 @@ export function renderAdminPage(authenticated: boolean): string {
         errEl.classList.add('hidden');
 
         const htmlContent = editorMode === 'html' ? rawHtml.value : wysiwyg.innerHTML;
+        const successMessage = succEditorMode === 'html' ? succRawHtml.value : succWysiwyg.innerHTML;
         const id = document.getElementById('camp-id').value;
         const expiresVal = document.getElementById('camp-expires').value;
 
@@ -700,9 +842,11 @@ export function renderAdminPage(authenticated: boolean): string {
           html_content: htmlContent,
           share_subject: document.getElementById('camp-share-subject').value.trim(),
           share_message: document.getElementById('camp-share-message').value.trim(),
+          success_message: successMessage,
           referral_goal: Number(document.getElementById('camp-goal').value) || 3,
           status: document.getElementById('camp-status').value,
           expires_at: expiresVal ? new Date(expiresVal).toISOString() : null,
+          only_new_referrals: document.getElementById('camp-only-new').checked ? 1 : 0,
           strict_ip: document.getElementById('camp-strict-ip').checked ? 1 : 0,
         };
 

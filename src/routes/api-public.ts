@@ -153,6 +153,9 @@ apiPublic.post('/register', async (c) => {
 
   // 4. Resolver referente (si vino por un link corto /r/:code)
   let referrerId: string | null = null;
+  let referralCounted = 1;
+  let isPriorParticipant = false;
+
   if (refCode) {
     const referrer = await c.env.DB.prepare(
       'SELECT id, ip_hash, email_normalized, whatsapp_normalized FROM participants WHERE campaign_id = ? AND short_code = ?'
@@ -167,6 +170,22 @@ apiPublic.post('/register', async (c) => {
       referrer.whatsapp_normalized !== waNorm
     ) {
       referrerId = referrer.id;
+
+      // Si la campaña exige solo personas nuevas, verificar si ya participó en alguna campaña anterior
+      if (campaign.only_new_referrals !== 0) {
+        const prior = await c.env.DB.prepare(
+          `SELECT id FROM participants
+           WHERE campaign_id != ? AND (email_normalized = ? OR whatsapp_normalized = ?)
+           LIMIT 1`
+        )
+          .bind(campaign.id, emailNorm, waNorm)
+          .first<{ id: string }>();
+
+        if (prior) {
+          referralCounted = 0;
+          isPriorParticipant = true;
+        }
+      }
     }
   }
 
@@ -188,8 +207,8 @@ apiPublic.post('/register', async (c) => {
     c.env.DB.prepare(
       `INSERT INTO participants (
         id, campaign_id, name, email, email_normalized, whatsapp, whatsapp_normalized,
-        short_code, status_token, referred_by_id, ip_hash, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        short_code, status_token, referred_by_id, referral_counted, ip_hash, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       participantId,
       campaign.id,
@@ -201,12 +220,13 @@ apiPublic.post('/register', async (c) => {
       shortCode,
       statusToken,
       referrerId,
+      referrerId ? referralCounted : 1,
       ipHash,
       now
     ),
   ];
 
-  if (referrerId) {
+  if (referrerId && referralCounted === 1) {
     statements.push(
       c.env.DB.prepare('UPDATE participants SET referrals_count = referrals_count + 1 WHERE id = ?').bind(
         referrerId
@@ -237,7 +257,8 @@ apiPublic.post('/register', async (c) => {
     {
       ok: true,
       existing: false,
-      statusUrl: `/estado/${statusToken}`,
+      priorParticipant: isPriorParticipant,
+      statusUrl: isPriorParticipant ? `/estado/${statusToken}?prev=1` : `/estado/${statusToken}`,
       shortUrl: `${getOrigin(c.req.raw)}/r/${shortCode}`,
     },
     201
