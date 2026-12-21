@@ -99,7 +99,7 @@ apiPublic.post('/register', async (c) => {
     return c.json(
       {
         error:
-          'Ese número de WhatsApp ya está registrado en esta campaña. Si sos vos, usá "Ya me registré" para ver tu progreso.',
+          'Ese número de WhatsApp ya está registrado en esta campaña. Si fuiste tú, usá el botón de abajo "Ya me registré" para ver tu progreso.',
       },
       409
     );
@@ -145,7 +145,7 @@ apiPublic.post('/register', async (c) => {
       return c.json(
         {
           error:
-            'Ya se registró una participación desde esta dirección IP para esta campaña. No se permiten múltiples registros desde la misma conexión.',
+            'Ya se registró una participación desde esta dirección IP (internet) para esta campaña.\nNo se permiten múltiples registros desde la misma conexión a internet, recuerda que la idea es que sean diferentes personas las que se registren, cada uno con sus propios datos.',
         },
         409
       );

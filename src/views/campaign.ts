@@ -200,7 +200,7 @@ export function renderCampaignPage(props: CampaignViewProps): string {
                 : ''
             }
 
-            <div id="form-error" class="hidden rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700 ring-1 ring-rose-200"></div>
+            <div id="form-error" class="hidden whitespace-pre-line rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700 ring-1 ring-rose-200"></div>
 
             <button
               type="submit"

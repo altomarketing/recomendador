@@ -2,6 +2,11 @@
 
 Todos los cambios relevantes de **Recomendador** se documentan en este archivo siguiendo [Semantic Versioning](https://semver.org/).
 
+## [1.3.2] - 2026-12-21
+
+### Mejorado
+- **Mensajes de validación más claros al registrarse (`POST /api/register`):** textos mejorados para dirección IP duplicada (explicando la conexión a internet y el registro con datos propios) y WhatsApp ya registrado (indicando el botón inferior *"Ya me registré"*).
+
 ## [1.3.1] - 2026-12-21
 
 ### Mejorado
