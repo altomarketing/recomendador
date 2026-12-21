@@ -1,8 +1,8 @@
 import type { Env } from '../types';
 
 export const N8N_WEBHOOK_URL = 'https://n8n.altomarketing.com.ar/webhook/precalificador';
-const N8N_TIMEOUT_MS = 10_000;
-const TELEGRAM_TIMEOUT_MS = 8_000;
+const N8N_TIMEOUT_MS = 25_000;
+const TELEGRAM_TIMEOUT_MS = 5_000;
 
 export interface RegistrationWebhookInput {
   name: string;
