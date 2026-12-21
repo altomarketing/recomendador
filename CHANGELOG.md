@@ -2,6 +2,11 @@
 
 Todos los cambios relevantes de **Recomendador** se documentan en este archivo siguiendo [Semantic Versioning](https://semver.org/).
 
+## [1.3.1] - 2026-12-21
+
+### Mejorado
+- **Contador regresivo protagonista de punta a punta:** rediseño del contador de vencimiento en `/c/:slug` y `/r/:codigo` como una barra llamativa a todo lo ancho justo debajo del banner de portada, con 4 bloques digitales grandes (`Días`, `Horas`, `Min`, `Seg`) en vivo.
+
 ## [1.3.0] - 2026-12-21
 
 ### Agregado

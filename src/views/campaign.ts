@@ -39,14 +39,44 @@ export function renderCampaignPage(props: CampaignViewProps): string {
     ? '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>'
     : '';
 
-  const expiresBadge = campaign.expires_at
+  const countdownBanner = campaign.expires_at
     ? expired
-      ? `<span class="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-200">
-          ⏱️ Campaña finalizada
-        </span>`
-      : `<span id="countdown-badge" data-expires="${escapeHtml(campaign.expires_at)}" class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-200 tabular-nums">
-          ⏳ Vigente hasta ${escapeHtml(new Date(campaign.expires_at).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' }))}
-        </span>`
+      ? `<div class="w-full bg-slate-800 px-5 py-4 sm:px-8 text-center text-white">
+          <p class="text-sm sm:text-base font-extrabold tracking-wide uppercase">
+            ⏱️ Esta campaña ya finalizó
+          </p>
+        </div>`
+      : `<div id="countdown-banner" data-expires="${escapeHtml(campaign.expires_at)}" class="w-full bg-gradient-to-r from-rose-600 via-orange-500 to-amber-500 px-5 py-4 sm:px-8 sm:py-5 text-white">
+          <div class="flex flex-col items-center justify-between gap-3.5 sm:flex-row">
+            <div class="text-center sm:text-left">
+              <div class="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest text-white/90">
+                <span class="h-2 w-2 rounded-full bg-white animate-pulse"></span>
+                Tiempo limitado
+              </div>
+              <p class="mt-0.5 text-base sm:text-lg font-extrabold leading-tight">
+                ⏳ Esta campaña termina en:
+              </p>
+            </div>
+            <div id="countdown-digits" class="grid grid-cols-4 gap-2 sm:gap-2.5 text-center tabular-nums">
+              <div class="min-w-[62px] sm:min-w-[72px] rounded-xl bg-black/20 px-2.5 py-2 backdrop-blur-sm ring-1 ring-white/25">
+                <div id="cd-days" class="text-2xl sm:text-3xl font-black leading-none">--</div>
+                <div class="mt-1 text-[10px] font-bold uppercase tracking-wider text-white/85">Días</div>
+              </div>
+              <div class="min-w-[62px] sm:min-w-[72px] rounded-xl bg-black/20 px-2.5 py-2 backdrop-blur-sm ring-1 ring-white/25">
+                <div id="cd-hours" class="text-2xl sm:text-3xl font-black leading-none">--</div>
+                <div class="mt-1 text-[10px] font-bold uppercase tracking-wider text-white/85">Horas</div>
+              </div>
+              <div class="min-w-[62px] sm:min-w-[72px] rounded-xl bg-black/20 px-2.5 py-2 backdrop-blur-sm ring-1 ring-white/25">
+                <div id="cd-mins" class="text-2xl sm:text-3xl font-black leading-none">--</div>
+                <div class="mt-1 text-[10px] font-bold uppercase tracking-wider text-white/85">Min</div>
+              </div>
+              <div class="min-w-[62px] sm:min-w-[72px] rounded-xl bg-black/20 px-2.5 py-2 backdrop-blur-sm ring-1 ring-white/25">
+                <div id="cd-secs" class="text-2xl sm:text-3xl font-black leading-none">--</div>
+                <div class="mt-1 text-[10px] font-bold uppercase tracking-wider text-white/85">Seg</div>
+              </div>
+            </div>
+          </div>
+        </div>`
     : '';
 
   const socialProofBadge = showSocialProof
@@ -81,13 +111,14 @@ export function renderCampaignPage(props: CampaignViewProps): string {
           : ''
       }
 
+      ${countdownBanner}
+
       <div class="p-6 sm:p-10">
         <div class="flex flex-wrap items-center gap-2 mb-4">
           <span class="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200">
             🎯 Meta: ${campaign.referral_goal} ${goalUnit}
           </span>
           ${socialProofBadge}
-          ${expiresBadge}
         </div>
 
         <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight text-slate-900">
@@ -230,15 +261,20 @@ export function renderCampaignPage(props: CampaignViewProps): string {
 
   <script>
     (function () {
-      const countdownEl = document.getElementById('countdown-badge');
-      if (countdownEl && countdownEl.dataset.expires) {
-        const targetMs = Date.parse(countdownEl.dataset.expires);
-        if (!Number.isNaN(targetMs)) {
+      const countdownBannerEl = document.getElementById('countdown-banner');
+      if (countdownBannerEl && countdownBannerEl.dataset.expires) {
+        const targetMs = Date.parse(countdownBannerEl.dataset.expires);
+        const elDays = document.getElementById('cd-days');
+        const elHours = document.getElementById('cd-hours');
+        const elMins = document.getElementById('cd-mins');
+        const elSecs = document.getElementById('cd-secs');
+        if (!Number.isNaN(targetMs) && elDays && elHours && elMins && elSecs) {
           const pad = (n) => String(n).padStart(2, '0');
           const tick = () => {
             const diff = targetMs - Date.now();
             if (diff <= 0) {
-              countdownEl.textContent = '⏱️ Campaña finalizada';
+              countdownBannerEl.className = 'w-full bg-slate-800 px-5 py-4 sm:px-8 text-center text-white';
+              countdownBannerEl.innerHTML = '<p class="text-sm sm:text-base font-extrabold tracking-wide uppercase">⏱️ Esta campaña ya finalizó</p>';
               return false;
             }
             const totalSec = Math.floor(diff / 1000);
@@ -246,10 +282,10 @@ export function renderCampaignPage(props: CampaignViewProps): string {
             const hours = Math.floor((totalSec % 86400) / 3600);
             const mins = Math.floor((totalSec % 3600) / 60);
             const secs = totalSec % 60;
-            const parts = days > 0
-              ? days + 'd ' + pad(hours) + 'h ' + pad(mins) + 'm ' + pad(secs) + 's'
-              : pad(hours) + 'h ' + pad(mins) + 'm ' + pad(secs) + 's';
-            countdownEl.textContent = '⏳ Termina en ' + parts;
+            elDays.textContent = pad(days);
+            elHours.textContent = pad(hours);
+            elMins.textContent = pad(mins);
+            elSecs.textContent = pad(secs);
             return true;
           };
           if (tick()) {
