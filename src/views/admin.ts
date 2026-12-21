@@ -45,6 +45,9 @@ export function renderAdminPage(authenticated: boolean): string {
             <button id="btn-test-telegram" type="button" class="rounded-xl bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-700 ring-1 ring-inset ring-sky-200 hover:bg-sky-100 transition">
               Probar Telegram
             </button>
+            <button id="btn-test-mailgun" type="button" class="rounded-xl bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-700 ring-1 ring-inset ring-violet-200 hover:bg-violet-100 transition">
+              Probar Mailgun
+            </button>
             <button id="btn-new-campaign" class="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 transition">
               + Nueva campaña
             </button>
@@ -306,6 +309,11 @@ export function renderAdminPage(authenticated: boolean): string {
 
             <div class="space-y-2.5">
               <label class="flex items-center gap-2.5 text-sm text-slate-700">
+                <input id="camp-require-verify" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                <span><strong>Exigir confirmación de email (Mailgun):</strong> el participante recibe su link en su casilla y solo suma referido al confirmar su correo</span>
+              </label>
+
+              <label class="flex items-center gap-2.5 text-sm text-slate-700">
                 <input id="camp-only-new" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
                 <span><strong>Solo personas nuevas:</strong> solo suman punto los referidos que nunca hayan participado en campañas anteriores</span>
               </label>
@@ -399,6 +407,32 @@ export function renderAdminPage(authenticated: boolean): string {
         await fetch('/api/admin/logout', { method: 'POST' });
         appView.classList.add('hidden');
         loginView.classList.remove('hidden');
+      });
+
+      document.getElementById('btn-test-mailgun').addEventListener('click', async () => {
+        const to = prompt('Ingresá tu email para recibir el correo de prueba de Mailgun:');
+        if (!to || !to.trim()) return;
+        const btn = document.getElementById('btn-test-mailgun');
+        const prev = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Enviando...';
+        try {
+          const res = await fetch('/api/admin/test-mailgun', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ to: to.trim() }),
+          });
+          const data = await res.json();
+          if (res.ok) {
+            alert('✅ Correo de prueba enviado vía Mailgun a ' + to.trim());
+          } else {
+            alert('❌ Error Mailgun: ' + (data.error || 'No se pudo enviar'));
+          }
+        } catch {
+          alert('❌ Error de conexión al probar Mailgun.');
+        }
+        btn.disabled = false;
+        btn.textContent = prev;
       });
 
       // CAMPAIGNS LIST
@@ -640,7 +674,10 @@ export function renderAdminPage(authenticated: boolean): string {
             const waDigits = String(p.whatsapp || '').replace(/\\D+/g, '');
             return \`<tr class="hover:bg-slate-50/70">
               <td class="px-4 py-3">
-                <div class="font-bold text-slate-900">\${esc(p.name)}</div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="font-bold text-slate-900">\${esc(p.name)}</span>
+                  \${p.email_verified === 0 ? '<span class="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-amber-200">⏳ Mail pendiente</span>' : ''}
+                </div>
                 <div class="text-xs text-slate-500">\${esc(p.email)}</div>
                 <div class="text-xs text-slate-500">
                   <a href="https://wa.me/\${esc(waDigits)}" target="_blank" class="text-emerald-700 hover:underline">💬 \${esc(p.whatsapp)}</a>
@@ -882,6 +919,7 @@ export function renderAdminPage(authenticated: boolean): string {
           document.getElementById('camp-expires').value = camp.expires_at ? camp.expires_at.slice(0, 16) : '';
           document.getElementById('camp-invitee-benefit').value = camp.invitee_benefit || '';
           document.getElementById('camp-social-proof-min').value = camp.social_proof_min ?? 10;
+          document.getElementById('camp-require-verify').checked = camp.require_email_verification !== 0;
           document.getElementById('camp-only-new').checked = camp.only_new_referrals !== 0;
           document.getElementById('camp-strict-ip').checked = camp.strict_ip !== 0;
         } else {
@@ -903,6 +941,7 @@ export function renderAdminPage(authenticated: boolean): string {
           document.getElementById('camp-expires').value = '';
           document.getElementById('camp-invitee-benefit').value = '';
           document.getElementById('camp-social-proof-min').value = 10;
+          document.getElementById('camp-require-verify').checked = true;
           document.getElementById('camp-only-new').checked = true;
           document.getElementById('camp-strict-ip').checked = true;
         }
@@ -957,6 +996,7 @@ export function renderAdminPage(authenticated: boolean): string {
           expires_at: expiresVal ? new Date(expiresVal).toISOString() : null,
           invitee_benefit: document.getElementById('camp-invitee-benefit').value.trim(),
           social_proof_min: Math.max(0, Number(document.getElementById('camp-social-proof-min').value) || 0),
+          require_email_verification: document.getElementById('camp-require-verify').checked ? 1 : 0,
           only_new_referrals: document.getElementById('camp-only-new').checked ? 1 : 0,
           strict_ip: document.getElementById('camp-strict-ip').checked ? 1 : 0,
         };

@@ -5,13 +5,14 @@ import { renderLayout } from './layout';
 export interface StatusViewProps {
   campaign: CampaignRow;
   participant: ParticipantRow;
-  referredFriends: Array<{ name: string; created_at: string; referral_counted: number }>;
+  referredFriends: Array<{ name: string; created_at: string; referral_counted: number; email_verified?: number }>;
   origin: string;
   showPriorNotice?: boolean;
+  showVerifiedNotice?: boolean;
 }
 
 export function renderStatusPage(props: StatusViewProps): string {
-  const { campaign, participant, referredFriends, origin, showPriorNotice } = props;
+  const { campaign, participant, referredFriends, origin, showPriorNotice, showVerifiedNotice } = props;
   const shortUrl = `${origin}/r/${participant.short_code}`;
   const qrSvgUrl = `/r/${participant.short_code}/qr.svg`;
   const statusUrl = `${origin}/estado/${participant.status_token}`;
@@ -124,6 +125,12 @@ export function renderStatusPage(props: StatusViewProps): string {
         </div>
       </div>`;
 
+  const verifiedBannerHtml = showVerifiedNotice
+    ? `<div class="mb-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs sm:text-sm text-emerald-900">
+        <strong>✅ ¡Email confirmado!</strong> Tu participación ya está activa. Compartí tu link de abajo para empezar a sumar referidos.
+      </div>`
+    : '';
+
   const priorBannerHtml = showPriorNotice
     ? `<div class="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs sm:text-sm text-amber-900">
         <strong>¡Ya estás anotado en esta campaña!</strong> Como ya habías participado en una campaña anterior, tu registro no le sumó punto a quien te envió el link, pero ya podés usar tu enlace de abajo para recomendar a <strong>personas nuevas</strong> y ganar tu premio.
@@ -140,15 +147,18 @@ export function renderStatusPage(props: StatusViewProps): string {
                 day: '2-digit',
                 month: 'short',
               });
+              const pendingEmail = f.email_verified === 0;
               const counted = f.referral_counted !== 0;
+              const icon = pendingEmail ? '⏳' : counted ? '✅' : '⚠️';
+              const badge = pendingEmail
+                ? '<span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-slate-200">Pendiente de confirmar email</span>'
+                : counted
+                  ? ''
+                  : '<span class="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-200">Ya participó en otra campaña · no suma</span>';
               return `<li class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
                 <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-medium ${counted ? 'text-slate-800' : 'text-slate-600'}">${counted ? '✅' : '⚠️'} ${escapeHtml(firstName)}</span>
-                  ${
-                    counted
-                      ? ''
-                      : '<span class="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-200">Ya participó en otra campaña · no suma</span>'
-                  }
+                  <span class="font-medium ${!pendingEmail && counted ? 'text-slate-800' : 'text-slate-600'}">${icon} ${escapeHtml(firstName)}</span>
+                  ${badge}
                 </div>
                 <span class="text-xs text-slate-500">${escapeHtml(dateStr)}</span>
               </li>`;
@@ -166,6 +176,7 @@ export function renderStatusPage(props: StatusViewProps): string {
       <span class="text-xs font-medium text-slate-400">Tu panel personal</span>
     </div>
 
+    ${verifiedBannerHtml}
     ${priorBannerHtml}
 
     <div class="rounded-3xl bg-white p-6 sm:p-9 shadow-sm ring-1 ring-slate-200">

@@ -210,6 +210,34 @@ export function renderCampaignPage(props: CampaignViewProps): string {
               Registrarme y generar mi link
             </button>
           </form>
+
+          <div id="verify-sent-card" class="hidden rounded-2xl border-2 border-indigo-200 bg-indigo-50/70 p-6 text-center space-y-3">
+            <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600 text-2xl text-white">📬</div>
+            <h3 class="text-lg font-extrabold text-slate-900">¡Revisá tu correo electrónico!</h3>
+            <p class="text-sm text-slate-700">
+              Te enviamos un enlace a <strong id="verify-sent-email"></strong> para confirmar tu email y abrir tu panel personal con tu link para recomendar.
+            </p>
+            <p class="text-xs text-slate-500">
+              Si no lo ves en 1 minuto, revisá tu carpeta de <strong>Spam</strong> o <strong>Promociones</strong>.
+            </p>
+            <div class="pt-2 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                id="resend-verify-btn"
+                class="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-60 transition"
+              >
+                Reenviar correo
+              </button>
+              <button
+                type="button"
+                id="edit-email-btn"
+                class="rounded-xl bg-white px-4 py-2 text-xs font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 transition"
+              >
+                Corregir mi email
+              </button>
+            </div>
+            <div id="resend-feedback" class="hidden text-xs font-semibold text-emerald-700"></div>
+          </div>
         `
           : `
           <div class="rounded-2xl bg-slate-100 p-6 text-center">
@@ -299,6 +327,73 @@ export function renderCampaignPage(props: CampaignViewProps): string {
       const registerForm = document.getElementById('register-form');
       const errorBox = document.getElementById('form-error');
       const submitBtn = document.getElementById('submit-btn');
+      const verifyCard = document.getElementById('verify-sent-card');
+      const verifyEmailEl = document.getElementById('verify-sent-email');
+      const resendBtn = document.getElementById('resend-verify-btn');
+      const editEmailBtn = document.getElementById('edit-email-btn');
+      const resendFeedback = document.getElementById('resend-feedback');
+      let currentResendToken = '';
+
+      function showVerificationCard(email, token) {
+        currentResendToken = token || '';
+        if (verifyEmailEl) verifyEmailEl.textContent = email || '';
+        if (registerForm) registerForm.classList.add('hidden');
+        if (verifyCard) {
+          verifyCard.classList.remove('hidden');
+          verifyCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        if (resendBtn) resendBtn.classList.toggle('hidden', !currentResendToken);
+        if (resendFeedback) resendFeedback.classList.add('hidden');
+      }
+
+      if (editEmailBtn) {
+        editEmailBtn.addEventListener('click', () => {
+          if (verifyCard) verifyCard.classList.add('hidden');
+          if (registerForm) registerForm.classList.remove('hidden');
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Registrarme y generar mi link';
+          }
+          const emailInput = document.getElementById('email');
+          if (emailInput) emailInput.focus();
+        });
+      }
+
+      if (resendBtn) {
+        resendBtn.addEventListener('click', async () => {
+          if (!currentResendToken) return;
+          resendBtn.disabled = true;
+          resendBtn.textContent = 'Reenviando...';
+          if (resendFeedback) resendFeedback.classList.add('hidden');
+          try {
+            const res = await fetch('/api/resend-verification', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ token: currentResendToken }),
+            });
+            const data = await res.json();
+            if (resendFeedback) {
+              resendFeedback.textContent = res.ok
+                ? '✅ ¡Listo! Te reenviamos el correo de confirmación.'
+                : data.error || 'No se pudo reenviar el correo.';
+              resendFeedback.className = res.ok
+                ? 'text-xs font-semibold text-emerald-700'
+                : 'text-xs font-semibold text-rose-600';
+              resendFeedback.classList.remove('hidden');
+            }
+          } catch {
+            if (resendFeedback) {
+              resendFeedback.textContent = 'Error de conexión al reenviar.';
+              resendFeedback.className = 'text-xs font-semibold text-rose-600';
+              resendFeedback.classList.remove('hidden');
+            }
+          }
+          setTimeout(() => {
+            resendBtn.disabled = false;
+            resendBtn.textContent = 'Reenviar correo';
+          }, 15000);
+        });
+      }
 
       if (registerForm) {
         registerForm.addEventListener('submit', async (e) => {
@@ -333,6 +428,10 @@ export function renderCampaignPage(props: CampaignViewProps): string {
               }
               submitBtn.disabled = false;
               submitBtn.textContent = 'Registrarme y generar mi link';
+              return;
+            }
+            if (data.requiresVerification) {
+              showVerificationCard(data.email || payload.email, data.resendToken || '');
               return;
             }
             window.location.href = data.statusUrl;
@@ -376,6 +475,10 @@ export function renderCampaignPage(props: CampaignViewProps): string {
             if (!res.ok) {
               lookupError.textContent = data.error || 'No encontramos tu registro.';
               lookupError.classList.remove('hidden');
+              return;
+            }
+            if (data.requiresVerification) {
+              showVerificationCard(data.email || value, data.resendToken || '');
               return;
             }
             window.location.href = data.statusUrl;

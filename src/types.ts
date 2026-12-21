@@ -11,6 +11,10 @@ export interface Env {
   IP_HASH_SALT?: string;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_CHAT_ID?: string;
+  MAILGUN_API_KEY?: string;
+  MAILGUN_DOMAIN?: string;
+  MAILGUN_FROM?: string;
+  MAILGUN_REGION?: string;
 }
 
 export interface CampaignRow {
@@ -30,6 +34,7 @@ export interface CampaignRow {
   only_new_referrals: number;
   social_proof_min: number;
   invitee_benefit: string;
+  require_email_verification: number;
   created_at: string;
   updated_at: string;
 }
@@ -51,5 +56,8 @@ export interface ParticipantRow {
   referrals_count: number;
   prize_delivered: number;
   prize_delivered_at: string | null;
+  email_verified: number;
+  verify_token: string | null;
+  email_verified_at: string | null;
   created_at: string;
 }

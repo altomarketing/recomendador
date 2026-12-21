@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
+import { setCookie } from 'hono/cookie';
 import { renderSVG } from 'uqr';
 import type { CampaignRow, Env, ParticipantRow } from '../types';
 import { escapeHtml, getClientIp, getOrigin, hashIp } from '../lib/utils';
+import { notifyN8nRegistration } from '../lib/webhook';
 import { renderLayout } from '../views/layout';
 import { renderCampaignPage } from '../views/campaign';
 import { renderStatusPage } from '../views/status';
@@ -224,6 +226,85 @@ publicRoutes.get('/r/:code/qr.svg', async (c) => {
   });
 });
 
+// Confirmar email desde el enlace enviado por Mailgun
+publicRoutes.get('/confirmar/:token', async (c) => {
+  const token = c.req.param('token').trim();
+  const participant = await c.env.DB.prepare('SELECT * FROM participants WHERE verify_token = ?')
+    .bind(token)
+    .first<ParticipantRow>();
+
+  if (!participant) {
+    return c.html(
+      renderLayout({
+        title: 'Enlace de confirmación inválido',
+        body: `<div class="mx-auto max-w-md px-4 py-20 text-center">
+          <h1 class="text-2xl font-bold text-slate-900">Enlace inválido o vencido</h1>
+          <p class="mt-2 text-sm text-slate-600">No encontramos un registro pendiente con este enlace. Si ya confirmaste tu correo, podés consultar tu progreso desde la página de la campaña.</p>
+          <a href="/" class="mt-6 inline-block rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white">Ir al inicio</a>
+        </div>`,
+      }),
+      404
+    );
+  }
+
+  const campaign = await c.env.DB.prepare('SELECT * FROM campaigns WHERE id = ?')
+    .bind(participant.campaign_id)
+    .first<CampaignRow>();
+
+  if (!campaign) return c.notFound();
+
+  const wasUnverified = participant.email_verified === 0;
+  if (wasUnverified) {
+    const now = new Date().toISOString();
+    const stmts: D1PreparedStatement[] = [
+      c.env.DB.prepare(
+        'UPDATE participants SET email_verified = 1, email_verified_at = ? WHERE id = ? AND email_verified = 0'
+      ).bind(now, participant.id),
+    ];
+
+    if (participant.referred_by_id && participant.referral_counted !== 0) {
+      stmts.push(
+        c.env.DB.prepare('UPDATE participants SET referrals_count = referrals_count + 1 WHERE id = ?').bind(
+          participant.referred_by_id
+        )
+      );
+    }
+
+    await c.env.DB.batch(stmts);
+
+    // Guardar cookie anti-autorregistro recién cuando confirma el email
+    const ownCookieName = `rec_own_${campaign.id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 16)}`;
+    const isHttps = new URL(c.req.url).protocol === 'https:';
+    setCookie(c, ownCookieName, participant.short_code, {
+      httpOnly: true,
+      secure: isHttps,
+      sameSite: 'Lax',
+      path: '/',
+      maxAge: 60 * 60 * 24 * 90,
+    });
+
+    // Disparar webhook a N8N recién cuando el email fue confirmado
+    const webhookPromise = notifyN8nRegistration(c.env, {
+      name: participant.name,
+      email: participant.email,
+      whatsapp: participant.whatsapp,
+      campaignTitle: campaign.title,
+      campaignSlug: campaign.slug,
+    });
+    try {
+      c.executionCtx.waitUntil(webhookPromise);
+    } catch {
+      webhookPromise.catch((err) => console.error('Error en webhook N8N:', err));
+    }
+  }
+
+  const params = new URLSearchParams();
+  if (wasUnverified) params.set('verified', '1');
+  if (participant.referred_by_id && participant.referral_counted === 0) params.set('prev', '1');
+  const qs = params.toString();
+  return c.redirect(`/estado/${participant.status_token}${qs ? `?${qs}` : ''}`, 302);
+});
+
 publicRoutes.get('/estado/:token', async (c) => {
   const token = c.req.param('token').trim();
   const participant = await c.env.DB.prepare('SELECT * FROM participants WHERE status_token = ?')
@@ -250,11 +331,32 @@ publicRoutes.get('/estado/:token', async (c) => {
 
   if (!campaign) return c.notFound();
 
+  if (participant.email_verified === 0) {
+    return c.html(
+      renderLayout({
+        title: `Confirmá tu email · ${campaign.title}`,
+        body: `<div class="mx-auto max-w-md px-4 py-16 text-center">
+          <div class="rounded-3xl bg-white p-8 shadow-sm ring-1 ring-slate-200">
+            <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-2xl">📬</div>
+            <h1 class="text-xl font-extrabold text-slate-900">Confirmá tu correo electrónico</h1>
+            <p class="mt-2 text-sm text-slate-600">
+              Te enviamos un enlace a <strong>${escapeHtml(participant.email)}</strong> para activar tu participación y ver tu link personal.
+            </p>
+            <p class="mt-2 text-xs text-slate-500">Revisá también tu carpeta de Spam o Promociones.</p>
+            <a href="/c/${escapeHtml(campaign.slug)}" class="mt-6 inline-block rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">
+              Volver a la campaña
+            </a>
+          </div>
+        </div>`,
+      })
+    );
+  }
+
   const { results } = await c.env.DB.prepare(
-    'SELECT name, created_at, referral_counted FROM participants WHERE referred_by_id = ? ORDER BY created_at DESC LIMIT 100'
+    'SELECT name, created_at, referral_counted, email_verified FROM participants WHERE referred_by_id = ? ORDER BY created_at DESC LIMIT 100'
   )
     .bind(participant.id)
-    .all<{ name: string; created_at: string; referral_counted: number }>();
+    .all<{ name: string; created_at: string; referral_counted: number; email_verified: number }>();
 
   return c.html(
     renderStatusPage({
@@ -263,6 +365,7 @@ publicRoutes.get('/estado/:token', async (c) => {
       referredFriends: results || [],
       origin: getOrigin(c.req.raw),
       showPriorNotice: c.req.query('prev') === '1',
+      showVerifiedNotice: c.req.query('verified') === '1',
     })
   );
 });

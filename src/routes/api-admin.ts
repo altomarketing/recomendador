@@ -9,6 +9,7 @@ import {
 } from '../lib/auth';
 import { slugify, toCsvCell } from '../lib/utils';
 import { sendTelegramAlert } from '../lib/webhook';
+import { sendMailgunEmail } from '../lib/mailgun';
 
 export const apiAdmin = new Hono<{ Bindings: Env }>();
 
@@ -115,6 +116,7 @@ apiAdmin.post('/campaigns', async (c) => {
       ? 10
       : Math.max(0, Math.min(100000, Number(body.social_proof_min) || 0));
   const inviteeBenefit = (body.invitee_benefit || '').trim().slice(0, 240);
+  const requireEmailVerification = body.require_email_verification === 0 ? 0 : 1;
 
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
@@ -123,8 +125,9 @@ apiAdmin.post('/campaigns', async (c) => {
     `INSERT INTO campaigns (
       id, slug, title, subtitle, html_content, cover_image_url,
       share_subject, share_message, success_message, referral_goal, status, expires_at,
-      strict_ip, only_new_referrals, social_proof_min, invitee_benefit, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      strict_ip, only_new_referrals, social_proof_min, invitee_benefit, require_email_verification,
+      created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
     .bind(
       id,
@@ -143,6 +146,7 @@ apiAdmin.post('/campaigns', async (c) => {
       onlyNewReferrals,
       socialProofMin,
       inviteeBenefit,
+      requireEmailVerification,
       now,
       now
     )
@@ -201,13 +205,20 @@ apiAdmin.put('/campaigns/:id', async (c) => {
       ? current.social_proof_min ?? 10
       : Math.max(0, Math.min(100000, Number(body.social_proof_min) || 0));
   const inviteeBenefit = (body.invitee_benefit ?? current.invitee_benefit ?? '').trim().slice(0, 240);
+  const requireEmailVerification =
+    body.require_email_verification === undefined
+      ? current.require_email_verification ?? 1
+      : body.require_email_verification
+        ? 1
+        : 0;
   const now = new Date().toISOString();
 
   await c.env.DB.prepare(
     `UPDATE campaigns SET
       slug = ?, title = ?, subtitle = ?, html_content = ?, cover_image_url = ?,
       share_subject = ?, share_message = ?, success_message = ?, referral_goal = ?, status = ?,
-      expires_at = ?, strict_ip = ?, only_new_referrals = ?, social_proof_min = ?, invitee_benefit = ?, updated_at = ?
+      expires_at = ?, strict_ip = ?, only_new_referrals = ?, social_proof_min = ?, invitee_benefit = ?,
+      require_email_verification = ?, updated_at = ?
     WHERE id = ?`
   )
     .bind(
@@ -226,6 +237,7 @@ apiAdmin.put('/campaigns/:id', async (c) => {
       onlyNewReferrals,
       socialProofMin,
       inviteeBenefit,
+      requireEmailVerification,
       now,
       id
     )
@@ -249,7 +261,7 @@ apiAdmin.get('/campaigns/:id/participants', async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT
       p.id, p.name, p.email, p.whatsapp, p.short_code, p.status_token,
-      p.referred_by_id, p.referral_counted, p.clicks_count, p.referrals_count,
+      p.referred_by_id, p.referral_counted, p.email_verified, p.clicks_count, p.referrals_count,
       p.prize_delivered, p.prize_delivered_at, p.created_at,
       r.name AS referrer_name, r.short_code AS referrer_short_code,
       r.referred_by_id AS referrer_parent_id
@@ -307,10 +319,10 @@ apiAdmin.patch('/participants/:id/prize', async (c) => {
 apiAdmin.delete('/participants/:id', async (c) => {
   const id = c.req.param('id');
   const participant = await c.env.DB.prepare(
-    'SELECT id, referred_by_id, referral_counted FROM participants WHERE id = ?'
+    'SELECT id, referred_by_id, referral_counted, email_verified FROM participants WHERE id = ?'
   )
     .bind(id)
-    .first<{ id: string; referred_by_id: string | null; referral_counted: number }>();
+    .first<{ id: string; referred_by_id: string | null; referral_counted: number; email_verified: number }>();
 
   if (!participant) return c.json({ error: 'Participante no encontrado.' }, 404);
 
@@ -318,7 +330,7 @@ apiAdmin.delete('/participants/:id', async (c) => {
     c.env.DB.prepare('DELETE FROM participants WHERE id = ?').bind(id),
   ];
 
-  if (participant.referred_by_id && participant.referral_counted !== 0) {
+  if (participant.referred_by_id && participant.referral_counted !== 0 && participant.email_verified !== 0) {
     stmts.push(
       c.env.DB.prepare(
         'UPDATE participants SET referrals_count = MAX(0, referrals_count - 1) WHERE id = ?'
@@ -337,7 +349,7 @@ apiAdmin.get('/campaigns/:id/export.csv', async (c) => {
 
   const { results } = await c.env.DB.prepare(
     `SELECT
-      p.name, p.email, p.whatsapp, p.short_code,
+      p.name, p.email, p.whatsapp, p.short_code, p.email_verified,
       p.clicks_count, p.referrals_count, p.referral_counted, p.prize_delivered, p.prize_delivered_at, p.created_at,
       r.name AS referrer_name, r.email AS referrer_email
     FROM participants p
@@ -351,6 +363,7 @@ apiAdmin.get('/campaigns/:id/export.csv', async (c) => {
   const headers = [
     'Nombre',
     'Email',
+    'EmailVerificado',
     'WhatsApp',
     'CodigoCorto',
     'ClicsUnicos',
@@ -367,6 +380,7 @@ apiAdmin.get('/campaigns/:id/export.csv', async (c) => {
   const rows = (results || []).map((row) => [
     toCsvCell(row.name),
     toCsvCell(row.email),
+    toCsvCell(Number(row.email_verified) === 0 ? 'PENDIENTE' : 'SI'),
     toCsvCell(row.whatsapp),
     toCsvCell(row.short_code),
     toCsvCell(row.clicks_count),
@@ -424,4 +438,30 @@ apiAdmin.post('/upload', async (c) => {
   });
 
   return c.json({ ok: true, url: `/media/${key}` }, 201);
+});
+
+apiAdmin.post('/test-mailgun', async (c) => {
+  let body: { to?: string };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'Solicitud inválida.' }, 400);
+  }
+
+  const to = (body.to || '').trim();
+  if (!to || !to.includes('@')) {
+    return c.json({ error: 'Ingresá un correo de destino válido.' }, 400);
+  }
+
+  const res = await sendMailgunEmail(c.env, {
+    to,
+    subject: '✅ Prueba de Mailgun · Recomendador',
+    text: '¡Mailgun funciona correctamente desde Cloudflare Workers (Recomendador)!',
+    html: '<p><strong>¡Mailgun funciona correctamente!</strong></p><p>Este correo de prueba fue enviado desde tu aplicación <em>Recomendador</em> en Cloudflare Workers.</p>',
+  });
+
+  if (!res.ok) {
+    return c.json({ ok: false, error: res.error }, 502);
+  }
+  return c.json({ ok: true, id: res.id });
 });

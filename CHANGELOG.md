@@ -2,6 +2,16 @@
 
 Todos los cambios relevantes de **Recomendador** se documentan en este archivo siguiendo [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2026-12-21
+
+### Agregado
+- **Confirmación de email vía Mailgun (`src/lib/mailgun.ts`, `0004_email_verification.sql`):**
+  - Checkbox configurable por campaña (*Exigir confirmación de email*, activado por defecto).
+  - Al registrarse, el participante recibe un correo transaccional con botón directo para confirmar su email (`/confirmar/:token`) y acceder a su `/estado/:token` (con botones de **Reenviar correo** y **Corregir email** en pantalla).
+  - Los referidos solo suman `+1` y el webhook a N8N solo se dispara **después de confirmar el correo**, eliminando registros con emails ficticios.
+  - Estado visual en `/estado/:token` (*⏳ Pendiente de confirmar email*) y en `/admin` (*⏳ Mail pendiente* + columna `EmailVerificado` en CSV).
+  - Botón **Probar Mailgun** (`POST /api/admin/test-mailgun`) en el panel de administrador y alertas automáticas a Telegram si falla un envío.
+
 ## [1.3.3] - 2026-12-21
 
 ### Mejorado

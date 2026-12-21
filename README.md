@@ -13,6 +13,7 @@ Aplicación liviana para crear campañas virales de recomendación con acortador
 - **FOMO y Prueba Social en la landing**: contador regresivo en vivo cuando la campaña tiene fecha límite, contador dinámico *"🔥 Ya participan X personas"* (con umbral mínimo configurable) y banner de doble incentivo personalizable para el invitado en `/r/:codigo`.
 - **Mensaje de éxito con desbloqueo automático**: configurable por campaña (editor visual o HTML con enlaces para retirar el premio). Mientras el participante no alcance la meta, ve una tarjeta blureada y vacía (el servidor nunca envía los enlaces en el HTML antes de cumplir el objetivo); al alcanzar la meta, se desbloquea automáticamente.
 - **Regla de "Solo personas nuevas" entre campañas**: configurable por campaña (activada por defecto). Si una persona ya participó en una campaña anterior, puede anotarse en la campaña nueva para participar y recomendar gente nueva, pero no vuelve a sumar punto al referente (y ambos ven un aviso transparente).
+- **Confirmación de email con Mailgun (opcional/recomendada)**: evita registros con correos ficticios; el participante recibe su enlace en su casilla (`/confirmar/:token`) y recién al confirmar se suma el referido al invitador y se dispara el webhook externo.
 - **Antifraude estricto**:
   - Solo cuentan como referidos los **registros confirmados** (no clics repetidos).
   - Email y WhatsApp únicos por campaña (y validación global de personas nuevas entre campañas).
