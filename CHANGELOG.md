@@ -2,6 +2,11 @@
 
 Todos los cambios relevantes de **Recomendador** se documentan en este archivo siguiendo [Semantic Versioning](https://semver.org/).
 
+## [1.3.3] - 2026-12-21
+
+### Mejorado
+- **Aviso de recomendación en `/estado/:token`:** texto ajustado para incentivar a compartir con muchas personas nuevas y así alcanzar el premio.
+
 ## [1.3.2] - 2026-12-21
 
 ### Mejorado

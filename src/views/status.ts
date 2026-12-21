@@ -226,7 +226,7 @@ export function renderStatusPage(props: StatusViewProps): string {
       ${
         onlyNew
           ? `<div class="mt-6 rounded-2xl bg-indigo-50/70 px-4 py-3 text-xs text-indigo-900 ring-1 ring-indigo-100">
-              <strong>💡 Importante:</strong> Para que sumen a tu meta, recomendá a <strong>personas nuevas</strong> que todavía no hayan participado en campañas anteriores.
+              <strong>💡 Importante:</strong> Para que sumen a tu meta, recomendá a <strong>muchas personas nuevas</strong> que todavía no hayan participado en campañas anteriores, para lograr que algunas se registren y así lograr tu premio.
             </div>`
           : ''
       }
