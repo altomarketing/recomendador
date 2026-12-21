@@ -2,6 +2,11 @@
 
 Todos los cambios relevantes de **Recomendador** se documentan en este archivo siguiendo [Semantic Versioning](https://semver.org/).
 
+## [1.4.1] - 2026-12-21
+
+### Cambiado
+- **Home pública más limpia (`/`):** se quitó el botón visible de **Admin** del encabezado y del estado vacío (el panel sigue accesible directamente en `/admin`).
+
 ## [1.4.0] - 2026-12-21
 
 ### Agregado
