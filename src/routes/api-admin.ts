@@ -8,6 +8,7 @@ import {
   verifyAdminCredentials,
 } from '../lib/auth';
 import { slugify, toCsvCell } from '../lib/utils';
+import { sendTelegramAlert } from '../lib/webhook';
 
 export const apiAdmin = new Hono<{ Bindings: Env }>();
 
@@ -42,6 +43,18 @@ apiAdmin.get('/me', async (c) => {
 
 // Todas las rutas siguientes requieren sesión de administrador
 apiAdmin.use('/*', requireAdminApi);
+
+apiAdmin.post('/test-telegram', async (c) => {
+  const now = new Date().toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' });
+  const result = await sendTelegramAlert(
+    c.env,
+    `✅ Prueba de alerta desde Recomendador.\n\nSi recibiste este mensaje, las alertas de error del webhook N8N están funcionando correctamente.\nFecha: ${now}`
+  );
+  if (!result.ok) {
+    return c.json({ ok: false, error: result.error || 'No se pudo enviar el mensaje a Telegram.' }, 502);
+  }
+  return c.json({ ok: true });
+});
 
 apiAdmin.get('/campaigns', async (c) => {
   const { results } = await c.env.DB.prepare(

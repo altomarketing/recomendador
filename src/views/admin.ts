@@ -42,6 +42,9 @@ export function renderAdminPage(authenticated: boolean): string {
           </div>
           <div class="flex items-center gap-2">
             <a href="/" target="_blank" class="rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Ver sitio ↗</a>
+            <button id="btn-test-telegram" type="button" class="rounded-xl bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-700 ring-1 ring-inset ring-sky-200 hover:bg-sky-100 transition">
+              Probar Telegram
+            </button>
             <button id="btn-new-campaign" class="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 transition">
               + Nueva campaña
             </button>
@@ -907,6 +910,26 @@ export function renderAdminPage(authenticated: boolean): string {
       }
 
       document.getElementById('btn-new-campaign').addEventListener('click', () => openEditor(null));
+      document.getElementById('btn-test-telegram').addEventListener('click', async () => {
+        const btn = document.getElementById('btn-test-telegram');
+        const original = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Enviando...';
+        try {
+          const res = await fetch('/api/admin/test-telegram', { method: 'POST' });
+          const data = await res.json();
+          if (res.ok && data.ok) {
+            alert('✅ Mensaje de prueba enviado a tu Telegram.');
+          } else {
+            alert('❌ Error al enviar a Telegram: ' + (data.error || 'Error desconocido'));
+          }
+        } catch (err) {
+          alert('❌ Error de red al probar Telegram.');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = original;
+        }
+      });
       document.getElementById('btn-cancel-editor').addEventListener('click', loadCampaigns);
       document.getElementById('btn-cancel-editor-2').addEventListener('click', loadCampaigns);
 

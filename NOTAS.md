@@ -23,10 +23,19 @@
 - **Métricas virales en `/admin`**: tasa de conversión clic → registro (%), Factor viral (`K`) y profundidad de cadena (**Nivel 1** vs. **Nivel 2+**), tanto en cada tarjeta de campaña como en el encabezado de Participantes.
 - **Compartir sin fricción en `/estado/:token`**: 4 variantes de mensaje elegibles en un clic (*Recomendado*, *Cercano*, *Corto*, *Para grupos*) + **Código QR descargable** en PNG y SVG (`/r/:codigo/qr.svg`, generado en Cloudflare Workers con `uqr` sin APIs externas).
 - **Tabla de participantes ordenable en `/admin`**: clic en **Participante**, **Clics** o **Referidos** para ordenar ascendente/descendente (`↓` / `↑`).
+- **Envío automático de leads a N8N (`src/lib/webhook.ts`)**: cada registro nuevo en `POST /api/register` dispara en segundo plano (`executionCtx.waitUntil`) un `POST` a `https://n8n.altomarketing.com.ar/webhook/precalificador` (timeout 10s, sin bloquear ni afectar la UI).
+  - Payload: `{ name, phone, email, utm_source: "Web-recomendador", utm_campaign: "Recomendador" }` (omite `etapaBot` para solo validar WISECP, crear/enriquecer LEAD en Twenty CRM y suscribir a Lista 2 de Listmonk sin disparar WhatsApp ni oportunidad).
+  - Normalización de `phone`: limpia espacios/guiones, respeta códigos de país con `+` y antepone `+549` a números locales argentinos de 10 dígitos (o 11 con `0` inicial).
+  - **Alertas de error por Telegram**: si el webhook falla (timeout, error de red o HTTP no-2xx), envía un aviso por Telegram con campaña, datos del contacto y detalle del error usando `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID`. Incluye botón **Probar Telegram** en `/admin` (`POST /api/admin/test-telegram`) para verificar la conexión en 1 clic.
 
 ## Flujo de despliegue
 - **Local:** `npm run dev` (`http://localhost:8787`), credenciales de prueba en `.dev.vars` (ignorado por Git).
 - **Verificación de tipos:** `npm run typecheck`
 - **Migraciones D1 remotas:** `npm run db:migrate:remote`
 - **Despliegue a producción:** `git push origin main` (Cloudflare Worker Builds) o `npm run deploy` (Wrangler CLI usando `.cloudflare.env`, ignorado por Git).
-- **Secrets de producción:** configurados únicamente en Cloudflare Secrets (`ADMIN_USER`, `ADMIN_PASS`, `SESSION_SECRET`, `IP_HASH_SALT`), nunca en el repositorio.
+- **Secrets de producción:** configurados únicamente en Cloudflare Secrets (`ADMIN_USER`, `ADMIN_PASS`, `SESSION_SECRET`, `IP_HASH_SALT`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`), nunca en el repositorio.
+  - Para configurar las alertas de Telegram en producción:
+    ```bash
+    npx wrangler secret put TELEGRAM_BOT_TOKEN
+    npx wrangler secret put TELEGRAM_CHAT_ID
+    ```

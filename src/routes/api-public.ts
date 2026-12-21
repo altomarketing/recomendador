@@ -14,6 +14,7 @@ import {
   normalizeWhatsapp,
 } from '../lib/utils';
 import { verifyTurnstile } from '../lib/turnstile';
+import { notifyN8nRegistration } from '../lib/webhook';
 
 export const apiPublic = new Hono<{ Bindings: Env }>();
 
@@ -252,6 +253,20 @@ apiPublic.post('/register', async (c) => {
     path: '/',
     maxAge: 60 * 60 * 24 * 90,
   });
+
+  // 6. Enviar lead a N8N en segundo plano (sin demorar ni afectar el registro)
+  const webhookPromise = notifyN8nRegistration(c.env, {
+    name,
+    email,
+    whatsapp,
+    campaignTitle: campaign.title,
+    campaignSlug: campaign.slug,
+  });
+  try {
+    c.executionCtx.waitUntil(webhookPromise);
+  } catch {
+    webhookPromise.catch((err) => console.error('Error en webhook N8N:', err));
+  }
 
   return c.json(
     {

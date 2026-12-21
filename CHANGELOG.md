@@ -2,6 +2,13 @@
 
 Todos los cambios relevantes de **Recomendador** se documentan en este archivo siguiendo [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-21
+
+### Agregado
+- **Webhook automático a N8N en segundo plano (`src/lib/webhook.ts`):** cada registro nuevo (`POST /api/register`) envía un `POST` asíncrono con `executionCtx.waitUntil` a `https://n8n.altomarketing.com.ar/webhook/precalificador` (`name`, `phone`, `email`, `utm_source: "Web-recomendador"`, `utm_campaign: "Recomendador"`, omitiendo `etapaBot`).
+- **Normalización de teléfono para N8N:** limpia símbolos y normaliza números locales argentinos a formato `+549...` respetando códigos de país explícitos.
+- **Alertas de error por Telegram:** ante timeout (10s), caída de red o respuesta HTTP no-2xx del webhook, envía notificación automática mediante `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID` configurados en Cloudflare Secrets, con botón **Probar Telegram** en `/admin` (`POST /api/admin/test-telegram`).
+
 ## [1.2.0] - 2026-12-20
 
 ### Agregado
