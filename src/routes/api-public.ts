@@ -77,34 +77,9 @@ apiPublic.post('/register', async (c) => {
     .first<ParticipantRow>();
 
   if (existingByEmail && existingByWa && existingByEmail.id === existingByWa.id) {
-    if (existingByEmail.email_verified === 0 && isMailgunConfigured(c.env)) {
-      const origin = getOrigin(c.req.raw);
-      const token = existingByEmail.verify_token || generateToken(16);
-      if (!existingByEmail.verify_token) {
-        await c.env.DB.prepare('UPDATE participants SET verify_token = ? WHERE id = ?')
-          .bind(token, existingByEmail.id)
-          .run();
-      }
-      await sendVerificationEmail(c.env, {
-        to: existingByEmail.email,
-        name: existingByEmail.name,
-        campaignTitle: campaign.title,
-        confirmUrl: `${origin}/confirmar/${token}`,
-      });
-      return c.json({
-        ok: true,
-        existing: true,
-        requiresVerification: true,
-        email: existingByEmail.email,
-        resendToken: token,
-        message: 'Te reenviamos el correo de confirmación. Revisá tu casilla (y Spam) para activar tu link.',
-      });
-    }
-
     return c.json({
       ok: true,
       existing: true,
-      requiresVerification: false,
       message: 'Ya estabas registrado en esta campaña. Te llevamos a tu link personal.',
       statusUrl: `/estado/${existingByEmail.status_token}`,
       shortUrl: `${getOrigin(c.req.raw)}/r/${existingByEmail.short_code}`,
@@ -216,14 +191,16 @@ apiPublic.post('/register', async (c) => {
     }
   }
 
-  // 5. Generar short_code único y guardar atómicamente
+  // 5. Generar short_code único y guardar atómicamente (sin fricción al inicio)
+  // Si la campaña exige confirmación de email, el participante accede igual a su link al instante,
+  // pero deberá confirmar su email al alcanzar la meta para desbloquear el premio.
   const participantId = crypto.randomUUID();
   const statusToken = generateToken(16);
   const now = new Date().toISOString();
-  const needsVerification = campaign.require_email_verification !== 0 && isMailgunConfigured(c.env);
-  const verifyToken = needsVerification ? generateToken(16) : null;
-  const emailVerified = needsVerification ? 0 : 1;
-  const emailVerifiedAt = needsVerification ? null : now;
+  const requiresEmailGate = campaign.require_email_verification !== 0 && isMailgunConfigured(c.env);
+  const verifyToken = requiresEmailGate ? generateToken(16) : null;
+  const emailVerified = requiresEmailGate ? 0 : 1;
+  const emailVerifiedAt = requiresEmailGate ? null : now;
 
   let shortCode = generateShortCode(7);
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -261,9 +238,7 @@ apiPublic.post('/register', async (c) => {
     ),
   ];
 
-  // Si NO requiere confirmación por email, sumar el referido ahora mismo.
-  // Si requiere confirmación, el referido se sumará al hacer clic en /confirmar/:token.
-  if (!needsVerification && referrerId && referralCounted === 1) {
+  if (referrerId && referralCounted === 1) {
     statements.push(
       c.env.DB.prepare('UPDATE participants SET referrals_count = referrals_count + 1 WHERE id = ?').bind(
         referrerId
@@ -282,52 +257,6 @@ apiPublic.post('/register', async (c) => {
   }
 
   const origin = getOrigin(c.req.raw);
-
-  if (needsVerification && verifyToken) {
-    const confirmUrl = `${origin}/confirmar/${verifyToken}`;
-    const mailResult = await sendVerificationEmail(c.env, {
-      to: email,
-      name,
-      campaignTitle: campaign.title,
-      confirmUrl,
-    });
-
-    if (!mailResult.ok) {
-      // Revertir el registro pendiente para que el usuario pueda reintentar sin quedar bloqueado
-      await c.env.DB.prepare('DELETE FROM participants WHERE id = ?').bind(participantId).run();
-      const alertText = [
-        '⚠️ Error al enviar correo de confirmación (Mailgun)',
-        '',
-        `Campaña: ${campaign.title} (/c/${campaign.slug})`,
-        `Destinatario: ${email}`,
-        `Detalle: ${mailResult.error || 'Error desconocido'}`,
-      ].join('\n');
-      try {
-        c.executionCtx.waitUntil(sendTelegramAlert(c.env, alertText));
-      } catch {
-        sendTelegramAlert(c.env, alertText).catch(() => {});
-      }
-      return c.json(
-        {
-          error:
-            'No pudimos enviar el correo de confirmación en este momento. Verificá que tu email esté bien escrito e intentá de nuevo.',
-        },
-        502
-      );
-    }
-
-    return c.json(
-      {
-        ok: true,
-        existing: false,
-        requiresVerification: true,
-        email,
-        resendToken: verifyToken,
-      },
-      201
-    );
-  }
-
   const isHttps = new URL(c.req.url).protocol === 'https:';
   setCookie(c, ownCookieName, shortCode, {
     httpOnly: true,
@@ -355,7 +284,6 @@ apiPublic.post('/register', async (c) => {
     {
       ok: true,
       existing: false,
-      requiresVerification: false,
       priorParticipant: isPriorParticipant,
       statusUrl: isPriorParticipant ? `/estado/${statusToken}?prev=1` : `/estado/${statusToken}`,
       shortUrl: `${origin}/r/${shortCode}`,
@@ -364,48 +292,103 @@ apiPublic.post('/register', async (c) => {
   );
 });
 
-apiPublic.post('/resend-verification', async (c) => {
-  let body: { token?: string };
+// Enviar (o reenviar) el correo de confirmación desde /estado/:token (opcionalmente corrigiendo el email antes de validar)
+apiPublic.post('/send-verification', async (c) => {
+  let body: { statusToken?: string; email?: string };
   try {
     body = await c.req.json();
   } catch {
     return c.json({ error: 'Solicitud inválida.' }, 400);
   }
 
-  const token = (body.token || '').trim();
-  if (!token) return c.json({ error: 'Token inválido.' }, 400);
+  const statusToken = (body.statusToken || '').trim();
+  const newEmailRaw = (body.email || '').trim();
+  if (!statusToken) return c.json({ error: 'Sesión inválida.' }, 400);
 
-  const participant = await c.env.DB.prepare(
-    'SELECT * FROM participants WHERE verify_token = ? AND email_verified = 0'
-  )
-    .bind(token)
+  if (!isMailgunConfigured(c.env)) {
+    return c.json({ error: 'El servicio de correo no está configurado en este servidor.' }, 503);
+  }
+
+  const participant = await c.env.DB.prepare('SELECT * FROM participants WHERE status_token = ?')
+    .bind(statusToken)
     .first<ParticipantRow>();
 
   if (!participant) {
-    return c.json({ error: 'Este correo ya fue confirmado o el enlace venció.' }, 404);
+    return c.json({ error: 'Participante no encontrado.' }, 404);
   }
 
-  const campaign = await c.env.DB.prepare('SELECT title FROM campaigns WHERE id = ?')
+  if (participant.email_verified !== 0) {
+    return c.json({ ok: true, alreadyVerified: true });
+  }
+
+  const campaign = await c.env.DB.prepare('SELECT id, title, slug FROM campaigns WHERE id = ?')
     .bind(participant.campaign_id)
-    .first<{ title: string }>();
+    .first<{ id: string; title: string; slug: string }>();
 
   if (!campaign) {
     return c.json({ error: 'Campaña no encontrada.' }, 404);
   }
 
+  let targetEmail = participant.email;
+  let verifyToken = participant.verify_token || generateToken(16);
+
+  // Si el participante corrigió su correo antes de validarlo, actualizarlo en D1
+  if (newEmailRaw && normalizeEmail(newEmailRaw) !== participant.email_normalized) {
+    if (!isValidEmail(newEmailRaw)) {
+      return c.json({ error: 'Ingresá un correo electrónico válido.' }, 400);
+    }
+    const nextNorm = normalizeEmail(newEmailRaw);
+    const clash = await c.env.DB.prepare(
+      'SELECT id FROM participants WHERE campaign_id = ? AND email_normalized = ? AND id != ?'
+    )
+      .bind(campaign.id, nextNorm, participant.id)
+      .first<{ id: string }>();
+
+    if (clash) {
+      return c.json({ error: 'Ese correo ya está registrado por otro participante en esta campaña.' }, 409);
+    }
+
+    targetEmail = newEmailRaw;
+    verifyToken = generateToken(16);
+    await c.env.DB.prepare(
+      'UPDATE participants SET email = ?, email_normalized = ?, verify_token = ? WHERE id = ?'
+    )
+      .bind(targetEmail, nextNorm, verifyToken, participant.id)
+      .run();
+  } else if (!participant.verify_token) {
+    await c.env.DB.prepare('UPDATE participants SET verify_token = ? WHERE id = ?')
+      .bind(verifyToken, participant.id)
+      .run();
+  }
+
   const origin = getOrigin(c.req.raw);
   const mailResult = await sendVerificationEmail(c.env, {
-    to: participant.email,
+    to: targetEmail,
     name: participant.name,
     campaignTitle: campaign.title,
-    confirmUrl: `${origin}/confirmar/${token}`,
+    confirmUrl: `${origin}/confirmar/${verifyToken}`,
   });
 
   if (!mailResult.ok) {
-    return c.json({ error: 'No pudimos reenviar el correo. Intentá nuevamente en unos segundos.' }, 502);
+    const alertText = [
+      '⚠️ Error al enviar correo de confirmación de premio (Mailgun)',
+      '',
+      `Campaña: ${campaign.title} (/c/${campaign.slug})`,
+      `Destinatario: ${targetEmail}`,
+      `Detalle: ${mailResult.error || 'Error desconocido'}`,
+    ].join('\n');
+    try {
+      c.executionCtx.waitUntil(sendTelegramAlert(c.env, alertText));
+    } catch {
+      sendTelegramAlert(c.env, alertText).catch(() => {});
+    }
+    return c.json(
+      { error: 'No pudimos enviar el correo en este momento. Verificá tu dirección e intentá de nuevo.' },
+      502
+    );
   }
 
-  return c.json({ ok: true });
+  return c.json({ ok: true, email: targetEmail });
 });
 
 apiPublic.post('/lookup', async (c) => {
@@ -445,18 +428,8 @@ apiPublic.post('/lookup', async (c) => {
     return c.json({ error: 'No encontramos un registro con esos datos en esta campaña.' }, 404);
   }
 
-  if (participant.email_verified === 0) {
-    return c.json({
-      ok: true,
-      requiresVerification: true,
-      email: participant.email,
-      resendToken: participant.verify_token,
-    });
-  }
-
   return c.json({
     ok: true,
-    requiresVerification: false,
     statusUrl: `/estado/${participant.status_token}`,
   });
 });

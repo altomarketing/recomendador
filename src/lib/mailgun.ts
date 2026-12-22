@@ -73,13 +73,13 @@ export async function sendVerificationEmail(
   opts: { to: string; name: string; campaignTitle: string; confirmUrl: string }
 ): Promise<{ ok: boolean; error?: string; id?: string }> {
   const firstName = opts.name.trim().split(/\s+/)[0] || opts.name.trim();
-  const subject = `Confirmá tu email para recibir tu link · ${opts.campaignTitle}`;
+  const subject = `🎁 Confirmá tu email para desbloquear tu premio · ${opts.campaignTitle}`;
 
   const text = [
     `¡Hola ${firstName}!`,
     '',
-    `Gracias por anotarte en "${opts.campaignTitle}".`,
-    'Para confirmar tu correo electrónico y acceder a tu link personal para recomendar, hacé clic en el siguiente enlace:',
+    `Ya estás a un clic de desbloquear tu premio en "${opts.campaignTitle}".`,
+    'Confirmá tu correo electrónico haciendo clic en el siguiente enlace para ver las instrucciones y el link de retiro:',
     '',
     opts.confirmUrl,
     '',
@@ -100,14 +100,14 @@ export async function sendVerificationEmail(
                 ${escapeHtml(opts.campaignTitle)}
               </p>
               <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#0f172a;">
-                ¡Hola, ${escapeHtml(firstName)}! Confirmá tu email
+                ¡Hola, ${escapeHtml(firstName)}! Confirmá tu email para retirar tu premio
               </h1>
               <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#334155;">
-                Hacé clic en el botón de abajo para validar tu correo, activar tu participación y obtener tu <strong>link personal para recomendar</strong>:
+                Hacé clic en el botón de abajo para validar tu correo electrónico y <strong>desbloquear al instante tu premio</strong> en tu panel personal:
               </p>
               <p style="margin:0 0 24px;text-align:center;">
-                <a href="${escapeHtml(opts.confirmUrl)}" style="display:inline-block;background-color:#4f46e5;color:#ffffff;font-weight:700;font-size:15px;text-decoration:none;padding:14px 28px;border-radius:12px;">
-                  Confirmar email y ver mi link →
+                <a href="${escapeHtml(opts.confirmUrl)}" style="display:inline-block;background-color:#059669;color:#ffffff;font-weight:700;font-size:15px;text-decoration:none;padding:14px 28px;border-radius:12px;">
+                  Confirmar email y desbloquear mi premio →
                 </a>
               </p>
               <p style="margin:0 0 12px;font-size:12px;line-height:1.5;color:#64748b;">

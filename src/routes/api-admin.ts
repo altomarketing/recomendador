@@ -330,7 +330,7 @@ apiAdmin.delete('/participants/:id', async (c) => {
     c.env.DB.prepare('DELETE FROM participants WHERE id = ?').bind(id),
   ];
 
-  if (participant.referred_by_id && participant.referral_counted !== 0 && participant.email_verified !== 0) {
+  if (participant.referred_by_id && participant.referral_counted !== 0) {
     stmts.push(
       c.env.DB.prepare(
         'UPDATE participants SET referrals_count = MAX(0, referrals_count - 1) WHERE id = ?'

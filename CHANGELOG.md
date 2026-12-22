@@ -2,6 +2,14 @@
 
 Todos los cambios relevantes de **Recomendador** se documentan en este archivo siguiendo [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] - 2026-12-22
+
+### Cambiado
+- **Verificación de email sin fricción inicial (al momento de desbloquear el premio):**
+  - Al registrarse, el participante accede **al instante** a su `/estado/:token` con su link corto, QR y botones de WhatsApp para empezar a recomendar de inmediato.
+  - Al alcanzar la meta de referidos, si la campaña tiene activa la validación por email (`Mailgun`) y el correo aún no fue confirmado, el **Mensaje de éxito** sigue protegido en el servidor y se muestra una tarjeta para validar el email en un clic (`POST /api/send-verification`), con opción de **corregir el correo** antes de enviar el enlace `/confirmar/:token`.
+  - Al hacer clic en `/confirmar/:token`, el email queda verificado y el premio se desbloquea automáticamente en `/estado/:token`.
+
 ## [1.4.2] - 2026-12-22
 
 ### Mejorado

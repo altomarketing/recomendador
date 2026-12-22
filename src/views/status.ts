@@ -5,14 +5,23 @@ import { renderLayout } from './layout';
 export interface StatusViewProps {
   campaign: CampaignRow;
   participant: ParticipantRow;
-  referredFriends: Array<{ name: string; created_at: string; referral_counted: number; email_verified?: number }>;
+  referredFriends: Array<{ name: string; created_at: string; referral_counted: number }>;
   origin: string;
+  mailgunEnabled?: boolean;
   showPriorNotice?: boolean;
   showVerifiedNotice?: boolean;
 }
 
 export function renderStatusPage(props: StatusViewProps): string {
-  const { campaign, participant, referredFriends, origin, showPriorNotice, showVerifiedNotice } = props;
+  const {
+    campaign,
+    participant,
+    referredFriends,
+    origin,
+    mailgunEnabled = false,
+    showPriorNotice,
+    showVerifiedNotice,
+  } = props;
   const shortUrl = `${origin}/r/${participant.short_code}`;
   const qrSvgUrl = `/r/${participant.short_code}/qr.svg`;
   const statusUrl = `${origin}/estado/${participant.status_token}`;
@@ -69,8 +78,12 @@ export function renderStatusPage(props: StatusViewProps): string {
       ? 'persona registrada'
       : 'personas registradas';
 
-  // Seguridad: el HTML real del mensaje de éxito SOLO se renderiza en el servidor si goalReached === true.
-  const successCardHtml = goalReached
+  const needsEmailGate =
+    campaign.require_email_verification !== 0 && mailgunEnabled && participant.email_verified === 0;
+  const canSeePrize = goalReached && !needsEmailGate;
+
+  // Seguridad: el HTML real del mensaje de éxito SOLO se renderiza en el servidor si alcanzó la meta Y validó su email (si se exige).
+  const successCardHtml = canSeePrize
     ? (() => {
         const rawSuccess = (campaign.success_message || '').trim();
         const renderedSuccess = rawSuccess
@@ -94,7 +107,62 @@ export function renderStatusPage(props: StatusViewProps): string {
           </div>
         </div>`;
       })()
-    : `<div class="relative mt-6 overflow-hidden rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-5">
+    : goalReached && needsEmailGate
+      ? `<div class="mt-6 rounded-2xl border-2 border-amber-300 bg-amber-50/90 p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-500 px-3 py-1 text-xs font-bold text-white">
+              🎉 ¡Meta alcanzada! · Falta 1 paso
+            </span>
+            <span class="text-xs font-semibold text-amber-800">Validación de email</span>
+          </div>
+
+          <div class="space-y-1.5">
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">
+              Confirmá tu email para desbloquear tu premio
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-700">
+              ¡Lo lograste! Para revelar el enlace de retiro de tu premio, validá tu correo electrónico (<strong id="gate-current-email">${escapeHtml(participant.email)}</strong>). Te mandamos un enlace de confirmación en un clic.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              id="btn-send-verify"
+              class="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60 transition"
+            >
+              ✉️ Enviar enlace de confirmación a mi email
+            </button>
+            <button
+              type="button"
+              id="btn-toggle-edit-email"
+              class="rounded-xl bg-white px-4 py-3 text-xs font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 transition"
+            >
+              Corregir mi email
+            </button>
+          </div>
+
+          <form id="edit-email-form" class="hidden flex-col gap-2 sm:flex-row pt-1">
+            <input
+              id="edit-email-input"
+              type="email"
+              required
+              value="${escapeHtml(participant.email)}"
+              placeholder="tu-email-real@ejemplo.com"
+              class="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            />
+            <button
+              type="submit"
+              id="btn-save-send-email"
+              class="rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-60 transition shrink-0"
+            >
+              Guardar y enviar correo
+            </button>
+          </form>
+
+          <div id="verify-gate-feedback" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-semibold"></div>
+        </div>`
+      : `<div class="relative mt-6 overflow-hidden rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-5">
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
           <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-200/80 px-3 py-1 text-xs font-bold text-slate-600">
             🔒 Mensaje de éxito bloqueado
@@ -127,7 +195,7 @@ export function renderStatusPage(props: StatusViewProps): string {
 
   const verifiedBannerHtml = showVerifiedNotice
     ? `<div class="mb-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs sm:text-sm text-emerald-900">
-        <strong>✅ ¡Email confirmado!</strong> Tu participación ya está activa. Compartí tu link de abajo para empezar a sumar referidos.
+        <strong>✅ ¡Email confirmado!</strong> ${goalReached ? 'Tu premio ya está desbloqueado abajo.' : 'Tu correo quedó validado para cuando alcances la meta.'}
       </div>`
     : '';
 
@@ -147,17 +215,14 @@ export function renderStatusPage(props: StatusViewProps): string {
                 day: '2-digit',
                 month: 'short',
               });
-              const pendingEmail = f.email_verified === 0;
               const counted = f.referral_counted !== 0;
-              const icon = pendingEmail ? '⏳' : counted ? '✅' : '⚠️';
-              const badge = pendingEmail
-                ? '<span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-slate-200">Pendiente de confirmar email</span>'
-                : counted
-                  ? ''
-                  : '<span class="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-200">Ya participó en otra campaña · no suma</span>';
+              const icon = counted ? '✅' : '⚠️';
+              const badge = counted
+                ? ''
+                : '<span class="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-200">Ya participó en otra campaña · no suma</span>';
               return `<li class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
                 <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-medium ${!pendingEmail && counted ? 'text-slate-800' : 'text-slate-600'}">${icon} ${escapeHtml(firstName)}</span>
+                  <span class="font-medium ${counted ? 'text-slate-800' : 'text-slate-600'}">${icon} ${escapeHtml(firstName)}</span>
                   ${badge}
                 </div>
                 <span class="text-xs text-slate-500">${escapeHtml(dateStr)}</span>
@@ -454,6 +519,77 @@ export function renderStatusPage(props: StatusViewProps): string {
             downloadPngBtn.disabled = false;
             downloadPngBtn.textContent = prevText;
           }
+        });
+      }
+
+      const statusToken = ${JSON.stringify(participant.status_token)};
+      const sendVerifyBtn = document.getElementById('btn-send-verify');
+      const toggleEditEmailBtn = document.getElementById('btn-toggle-edit-email');
+      const editEmailForm = document.getElementById('edit-email-form');
+      const editEmailInput = document.getElementById('edit-email-input');
+      const saveSendEmailBtn = document.getElementById('btn-save-send-email');
+      const gateFeedback = document.getElementById('verify-gate-feedback');
+      const gateEmailEl = document.getElementById('gate-current-email');
+
+      async function requestVerificationEmail(customEmail) {
+        if (gateFeedback) gateFeedback.classList.add('hidden');
+        if (sendVerifyBtn) sendVerifyBtn.disabled = true;
+        if (saveSendEmailBtn) saveSendEmailBtn.disabled = true;
+        try {
+          const res = await fetch('/api/send-verification', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ statusToken, email: customEmail || '' }),
+          });
+          const data = await res.json();
+          if (res.ok && data.alreadyVerified) {
+            window.location.reload();
+            return;
+          }
+          if (res.ok) {
+            if (gateEmailEl && data.email) gateEmailEl.textContent = data.email;
+            if (editEmailForm) editEmailForm.classList.add('hidden');
+            if (gateFeedback) {
+              gateFeedback.textContent =
+                '📬 ¡Listo! Te enviamos el enlace de confirmación a ' +
+                (data.email || 'tu correo') +
+                '. Revisá tu bandeja de entrada (y Spam o Promociones) y hacé clic para desbloquear tu premio.';
+              gateFeedback.className = 'rounded-xl bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200';
+              gateFeedback.classList.remove('hidden');
+            }
+            if (sendVerifyBtn) sendVerifyBtn.textContent = 'Reenviar correo de confirmación';
+          } else if (gateFeedback) {
+            gateFeedback.textContent = data.error || 'No se pudo enviar el correo.';
+            gateFeedback.className = 'rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700 ring-1 ring-rose-200';
+            gateFeedback.classList.remove('hidden');
+          }
+        } catch {
+          if (gateFeedback) {
+            gateFeedback.textContent = 'Error de conexión. Intentá nuevamente.';
+            gateFeedback.className = 'rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700 ring-1 ring-rose-200';
+            gateFeedback.classList.remove('hidden');
+          }
+        }
+        setTimeout(() => {
+          if (sendVerifyBtn) sendVerifyBtn.disabled = false;
+          if (saveSendEmailBtn) saveSendEmailBtn.disabled = false;
+        }, 5000);
+      }
+
+      if (sendVerifyBtn) {
+        sendVerifyBtn.addEventListener('click', () => requestVerificationEmail(''));
+      }
+      if (toggleEditEmailBtn && editEmailForm) {
+        toggleEditEmailBtn.addEventListener('click', () => {
+          editEmailForm.classList.toggle('hidden');
+          editEmailForm.classList.toggle('flex');
+          if (!editEmailForm.classList.contains('hidden') && editEmailInput) editEmailInput.focus();
+        });
+      }
+      if (editEmailForm) {
+        editEmailForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          requestVerificationEmail(editEmailInput ? editEmailInput.value.trim() : '');
         });
       }
 

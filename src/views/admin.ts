@@ -310,7 +310,7 @@ export function renderAdminPage(authenticated: boolean): string {
             <div class="space-y-2.5">
               <label class="flex items-center gap-2.5 text-sm text-slate-700">
                 <input id="camp-require-verify" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
-                <span><strong>Exigir confirmación de email (Mailgun):</strong> el participante recibe su link en su casilla y solo suma referido al confirmar su correo</span>
+                <span><strong>Exigir confirmación de email para retirar el premio (Mailgun):</strong> el participante recibe su link al instante, pero debe validar su correo al cumplir la meta para desbloquear el Mensaje de éxito</span>
               </label>
 
               <label class="flex items-center gap-2.5 text-sm text-slate-700">
