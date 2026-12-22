@@ -129,9 +129,10 @@ export function renderCampaignPage(props: CampaignViewProps): string {
         </div>`
     : '';
 
+  const displayedParticipantsCount = participantsCount * 10;
   const socialProofBadge = showSocialProof
     ? `<span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
-        🔥 Ya ${participantsCount === 1 ? 'participa 1 persona' : `participan ${participantsCount} personas`}
+        🔥 Ya participan ${displayedParticipantsCount} personas
       </span>`
     : '';
 

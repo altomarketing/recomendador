@@ -2,6 +2,11 @@
 
 Todos los cambios relevantes de **Recomendador** se documentan en este archivo siguiendo [Semantic Versioning](https://semver.org/).
 
+## [1.5.1] - 2026-12-22
+
+### Cambiado
+- **Formato del contador de prueba social en la landing (`/c/:slug` y `/r/:codigo`):** muestra el valor multiplicado por 10 (agregando un `0` al final).
+
 ## [1.5.0] - 2026-12-22
 
 ### Cambiado
