@@ -10,10 +10,60 @@ export interface CampaignViewProps {
   referrerName?: string;
   participantsCount?: number;
   turnstileSiteKey?: string;
+  visitorCountry?: string;
 }
 
+const COUNTRY_DIAL_OPTIONS: ReadonlyArray<{
+  iso: string;
+  dial: string;
+  label: string;
+  placeholder: string;
+}> = [
+  { iso: 'AR', dial: '54', label: '🇦🇷 +54 Argentina', placeholder: '11 1234-5678' },
+  { iso: 'BO', dial: '591', label: '🇧🇴 +591 Bolivia', placeholder: '7123 4567' },
+  { iso: 'BR', dial: '55', label: '🇧🇷 +55 Brasil', placeholder: '11 91234-5678' },
+  { iso: 'CL', dial: '56', label: '🇨🇱 +56 Chile', placeholder: '9 1234 5678' },
+  { iso: 'CO', dial: '57', label: '🇨🇴 +57 Colombia', placeholder: '314 123 4567' },
+  { iso: 'CR', dial: '506', label: '🇨🇷 +506 Costa Rica', placeholder: '8123 4567' },
+  { iso: 'CU', dial: '53', label: '🇨🇺 +53 Cuba', placeholder: '5 123 4567' },
+  { iso: 'EC', dial: '593', label: '🇪🇨 +593 Ecuador', placeholder: '99 123 4567' },
+  { iso: 'SV', dial: '503', label: '🇸🇻 +503 El Salvador', placeholder: '7123 4567' },
+  { iso: 'ES', dial: '34', label: '🇪🇸 +34 España', placeholder: '612 34 56 78' },
+  { iso: 'US', dial: '1', label: '🇺🇸 +1 EE.UU. / Canadá', placeholder: '305 123 4567' },
+  { iso: 'GT', dial: '502', label: '🇬🇹 +502 Guatemala', placeholder: '5123 4567' },
+  { iso: 'HN', dial: '504', label: '🇭🇳 +504 Honduras', placeholder: '9123 4567' },
+  { iso: 'MX', dial: '52', label: '🇲🇽 +52 México', placeholder: '55 1234 5678' },
+  { iso: 'NI', dial: '505', label: '🇳🇮 +505 Nicaragua', placeholder: '8123 4567' },
+  { iso: 'PA', dial: '507', label: '🇵🇦 +507 Panamá', placeholder: '6123 4567' },
+  { iso: 'PY', dial: '595', label: '🇵🇾 +595 Paraguay', placeholder: '981 123 456' },
+  { iso: 'PE', dial: '51', label: '🇵🇪 +51 Perú', placeholder: '984 123 456' },
+  { iso: 'PR', dial: '1', label: '🇵🇷 +1 Puerto Rico', placeholder: '787 123 4567' },
+  { iso: 'DO', dial: '1', label: '🇩🇴 +1 Rep. Dominicana', placeholder: '809 123 4567' },
+  { iso: 'UY', dial: '598', label: '🇺🇾 +598 Uruguay', placeholder: '99 123 456' },
+  { iso: 'VE', dial: '58', label: '🇻🇪 +58 Venezuela', placeholder: '424 123 4567' },
+  { iso: 'OTHER', dial: '', label: '🌍 Otro (con +)', placeholder: '+Código y número' },
+];
+
 export function renderCampaignPage(props: CampaignViewProps): string {
-  const { campaign, origin, pageUrl, refCode, referrerName, participantsCount = 0, turnstileSiteKey } = props;
+  const {
+    campaign,
+    origin,
+    pageUrl,
+    refCode,
+    referrerName,
+    participantsCount = 0,
+    turnstileSiteKey,
+    visitorCountry,
+  } = props;
+  const detectedIso = (visitorCountry || 'AR').toUpperCase();
+  const defaultCountry =
+    COUNTRY_DIAL_OPTIONS.find((opt) => opt.iso === detectedIso) || COUNTRY_DIAL_OPTIONS[0];
+  const countryOptionsHtml = COUNTRY_DIAL_OPTIONS.map(
+    (opt) =>
+      `<option value="${opt.dial}" data-iso="${opt.iso}" data-placeholder="${escapeHtml(opt.placeholder)}"${
+        opt.iso === defaultCountry.iso ? ' selected' : ''
+      }>${escapeHtml(opt.label)}</option>`
+  ).join('');
   const open = isCampaignOpen(campaign);
   const expired = isCampaignExpired(campaign);
   const coverAbsolute = resolveAbsoluteUrl(origin, campaign.cover_image_url);
@@ -181,14 +231,30 @@ export function renderCampaignPage(props: CampaignViewProps): string {
 
               <div>
                 <label for="whatsapp" class="block text-sm font-semibold text-slate-700">WhatsApp</label>
-                <input
-                  id="whatsapp"
-                  name="whatsapp"
-                  type="tel"
-                  required
-                  placeholder="+54 9 11 1234-5678"
-                  class="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                />
+                <div class="mt-1.5 flex gap-2">
+                  <select
+                    id="whatsapp-country"
+                    name="whatsappCountry"
+                    aria-label="Código de país para WhatsApp"
+                    autocomplete="tel-country-code"
+                    class="min-h-[48px] w-[132px] shrink-0 rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-2.5 text-base sm:text-sm font-medium text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  >
+                    ${countryOptionsHtml}
+                  </select>
+                  <input
+                    id="whatsapp"
+                    name="whatsapp"
+                    type="tel"
+                    inputmode="tel"
+                    autocomplete="tel-national"
+                    enterkeyhint="done"
+                    required
+                    aria-describedby="whatsapp-help"
+                    placeholder="${escapeHtml(defaultCountry.placeholder)}"
+                    class="min-h-[48px] block min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+                <p id="whatsapp-help" class="mt-1 text-xs text-slate-500">Elegí tu país e ingresá tu número con código de área.</p>
               </div>
             </div>
 
@@ -200,7 +266,7 @@ export function renderCampaignPage(props: CampaignViewProps): string {
                 : ''
             }
 
-            <div id="form-error" class="hidden whitespace-pre-line rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700 ring-1 ring-rose-200"></div>
+            <div id="form-error" role="alert" aria-live="polite" class="hidden whitespace-pre-line rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700 ring-1 ring-rose-200"></div>
 
             <button
               type="submit"
@@ -395,6 +461,49 @@ export function renderCampaignPage(props: CampaignViewProps): string {
         });
       }
 
+      const waCountrySelect = document.getElementById('whatsapp-country');
+      const waInput = document.getElementById('whatsapp');
+      if (waCountrySelect && waInput) {
+        waCountrySelect.addEventListener('change', () => {
+          const opt = waCountrySelect.options[waCountrySelect.selectedIndex];
+          if (opt && opt.dataset.placeholder) {
+            waInput.placeholder = opt.dataset.placeholder;
+          }
+        });
+      }
+
+      function buildFullWhatsapp(dialCode, rawNumber) {
+        const trimmed = String(rawNumber || '').trim();
+        if (!trimmed) return '';
+        if (trimmed.startsWith('+')) {
+          const digits = trimmed.replace(/\D+/g, '');
+          return digits ? '+' + digits : trimmed;
+        }
+        const rawDigits = trimmed.replace(/\D+/g, '');
+        if (!rawDigits) return '';
+        const dial = String(dialCode || '').replace(/\D+/g, '');
+        if (!dial) {
+          return rawDigits.startsWith('00') ? '+' + rawDigits.slice(2) : '+' + rawDigits;
+        }
+        let local = rawDigits;
+        if (local.startsWith('00')) {
+          return '+' + local.slice(2);
+        }
+        if (local.startsWith(dial) && local.length >= dial.length + 8) {
+          if (dial === '54' && !local.startsWith('549') && local.length === 12) {
+            return '+549' + local.slice(2);
+          }
+          return '+' + local;
+        }
+        if (local.startsWith('0') && local.length >= 9) {
+          local = local.slice(1);
+        }
+        if (dial === '54' && !local.startsWith('9') && local.length === 10) {
+          return '+549' + local;
+        }
+        return '+' + dial + local;
+      }
+
       if (registerForm) {
         registerForm.addEventListener('submit', async (e) => {
           e.preventDefault();
@@ -404,12 +513,13 @@ export function renderCampaignPage(props: CampaignViewProps): string {
           submitBtn.textContent = 'Generando tu link...';
 
           const fd = new FormData(registerForm);
+          const fullWhatsapp = buildFullWhatsapp(fd.get('whatsappCountry'), fd.get('whatsapp'));
           const payload = {
             campaignId: fd.get('campaignId'),
             refCode: fd.get('refCode'),
             name: fd.get('name'),
             email: fd.get('email'),
-            whatsapp: fd.get('whatsapp'),
+            whatsapp: fullWhatsapp,
             turnstileToken: fd.get('cf-turnstile-response') || '',
           };
 

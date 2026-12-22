@@ -26,7 +26,7 @@
 - **Tabla de participantes ordenable en `/admin`**: clic en **Participante**, **Clics** o **Referidos** para ordenar ascendente/descendente (`↓` / `↑`).
 - **Envío automático de leads a N8N (`src/lib/webhook.ts`)**: cada registro nuevo en `POST /api/register` dispara en segundo plano (`executionCtx.waitUntil`) un `POST` a `https://n8n.altomarketing.com.ar/webhook/precalificador` (timeout 25s, sin bloquear ni afectar la UI).
   - Payload: `{ name, phone, email, utm_source: "Web-recomendador", utm_campaign: "Recomendador" }` (omite `etapaBot` para solo validar WISECP, crear/enriquecer LEAD en Twenty CRM y suscribir a Lista 2 de Listmonk sin disparar WhatsApp ni oportunidad).
-  - Normalización de `phone`: limpia espacios/guiones, respeta códigos de país con `+` y antepone `+549` a números locales argentinos de 10 dígitos (o 11 con `0` inicial).
+  - Normalización de `phone`: el formulario de registro incluye un selector de código de país (preseleccionado automáticamente vía `request.cf.country` de Cloudflare) que envía el número completo en formato `+<código><número>` (agregando `9` móvil solo para Argentina `+54`); `formatPhoneForWebhook` respeta cualquier prefijo internacional sin forzar `+549`.
   - **Alertas de error por Telegram**: si el webhook falla (timeout, error de red o HTTP no-2xx), envía un aviso por Telegram con campaña, datos del contacto y detalle del error usando `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID`. Incluye botón **Probar Telegram** en `/admin` (`POST /api/admin/test-telegram`) para verificar la conexión en 1 clic.
 
 ## Flujo de despliegue

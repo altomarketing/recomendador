@@ -21,44 +21,23 @@ export interface N8nLeadPayload {
 }
 
 /**
- * Formatea un número de WhatsApp para N8N (idealmente con código de país +549...).
- * - Respeta códigos de país explícitos con "+".
- * - Normaliza números locales argentinos de 10 dígitos (o 11 empezando con "0") a "+549...".
- * - Normaliza "54" + 10 dígitos sin el "9" a "+549...".
+ * Formatea un número de WhatsApp para N8N en formato internacional (+<código><número>).
+ * - Respeta cualquier código de país ingresado (el formulario ya envía el prefijo del país elegido).
+ * - Solo inserta el "9" de celular argentino si el número empieza explícitamente con "54" (12 dígitos).
+ * - No asume "+549" para números locales sin prefijo, evitando corromper teléfonos de otros países.
  */
 export function formatPhoneForWebhook(rawPhone: string): string {
   const trimmed = rawPhone.trim();
   const digits = trimmed.replace(/\D+/g, '');
   if (!digits) return '';
 
-  if (trimmed.startsWith('+')) {
-    if (digits.startsWith('54') && !digits.startsWith('549') && digits.length === 12) {
-      return `+549${digits.slice(2)}`;
-    }
-    return `+${digits}`;
+  const cleanDigits = digits.startsWith('00') && digits.length > 10 ? digits.slice(2) : digits;
+
+  if (cleanDigits.startsWith('54') && !cleanDigits.startsWith('549') && cleanDigits.length === 12) {
+    return `+549${cleanDigits.slice(2)}`;
   }
 
-  if (digits.startsWith('00') && digits.length > 10) {
-    return `+${digits.slice(2)}`;
-  }
-
-  if (digits.startsWith('549') && digits.length === 13) {
-    return `+${digits}`;
-  }
-
-  if (digits.startsWith('54') && digits.length === 12) {
-    return `+549${digits.slice(2)}`;
-  }
-
-  if (digits.startsWith('0') && digits.length === 11) {
-    return `+549${digits.slice(1)}`;
-  }
-
-  if (digits.length === 10) {
-    return `+549${digits}`;
-  }
-
-  return `+${digits}`;
+  return `+${cleanDigits}`;
 }
 
 export async function sendTelegramAlert(

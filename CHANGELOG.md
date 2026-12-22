@@ -2,6 +2,14 @@
 
 Todos los cambios relevantes de **Recomendador** se documentan en este archivo siguiendo [Semantic Versioning](https://semver.org/).
 
+## [1.4.2] - 2026-12-22
+
+### Mejorado
+- **Selector de código de país en WhatsApp (`/c/:slug` y `/r/:codigo`):**
+  - Desplegable con los países de Latinoamérica, España, EE.UU. y opción *Otro (con +)*, preseleccionado automáticamente según el país del visitante detectado por Cloudflare (`request.cf.country`).
+  - Combinación inteligente al enviar (quita ceros iniciales, evita duplicar el código de país si el usuario ya lo escribió y agrega el `9` móvil solo cuando el país elegido es Argentina `+54`).
+  - Ajuste en `formatPhoneForWebhook` para no anteponer `+549` automáticamente sobre teléfonos de otros países.
+
 ## [1.4.1] - 2026-12-21
 
 ### Cambiado

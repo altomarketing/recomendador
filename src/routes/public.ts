@@ -109,6 +109,7 @@ publicRoutes.get('/c/:slug', async (c) => {
     .first<{ total: number }>();
 
   const origin = getOrigin(c.req.raw);
+  const visitorCountry = ((c.req.raw as Request & { cf?: { country?: string } }).cf?.country || 'AR').toUpperCase();
   return c.html(
     renderCampaignPage({
       campaign,
@@ -116,6 +117,7 @@ publicRoutes.get('/c/:slug', async (c) => {
       pageUrl: `${origin}/c/${campaign.slug}`,
       participantsCount: Number(countRow?.total || 0),
       turnstileSiteKey: c.env.TURNSTILE_SITE_KEY,
+      visitorCountry,
     })
   );
 });
@@ -182,6 +184,7 @@ publicRoutes.get('/r/:code', async (c) => {
 
   const origin = getOrigin(c.req.raw);
   const firstName = participant.name.split(/\s+/)[0] || participant.name;
+  const visitorCountry = ((c.req.raw as Request & { cf?: { country?: string } }).cf?.country || 'AR').toUpperCase();
 
   return c.html(
     renderCampaignPage({
@@ -192,6 +195,7 @@ publicRoutes.get('/r/:code', async (c) => {
       referrerName: firstName,
       participantsCount: Number(countRow?.total || 0),
       turnstileSiteKey: c.env.TURNSTILE_SITE_KEY,
+      visitorCountry,
     })
   );
 });
